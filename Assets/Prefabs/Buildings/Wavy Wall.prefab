@@ -60,7 +60,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e32ec4b0f4d4ce4458a3a6f29d819149, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  categoryId: 
   category: 5
+  displayName: 
 --- !u!1001 &4353711835156697416
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -121,6 +123,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: -3855335175272487014, guid: 4504efafc323bb74f90ea6b3c39c04ff, type: 3}
+      propertyPath: m_Materials.Array.data[0]
+      value: 
+      objectReference: {fileID: 2100000, guid: c0b4bc5b4cb4ec24bb421778fa25666b, type: 2}
     - target: {fileID: 919132149155446097, guid: 4504efafc323bb74f90ea6b3c39c04ff, type: 3}
       propertyPath: m_Name
       value: MD Wand modern Welloptik

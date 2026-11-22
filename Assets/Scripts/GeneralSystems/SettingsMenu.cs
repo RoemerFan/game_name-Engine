@@ -7,6 +7,8 @@ using UnityEngine;
 //
 // Aktuelle Einstellungen:
 //   - Textgroesse (wirkt auf alle Info-Texte im Spiel)
+//   - Maximale Bildrate (VSync, 30-240 FPS oder unbegrenzt)
+//   - FPS-Anzeige oben rechts (aus / FPS / FPS und Millisekunden)
 // Weitere Einstellungen lassen sich unten in DrawContent() ergaenzen.
 public class SettingsMenu : MonoBehaviour
 {
@@ -788,7 +790,71 @@ public class SettingsMenu : MonoBehaviour
 
         GUILayout.EndHorizontal();
 
-        GUILayout.Space(14f);
+        GUILayout.Space(10f);
+
+        // ----- Maximale Bildrate -----
+        int cap = GameSettings.MaxFps;
+        string capText = cap == GameSettings.MaxFpsVsync ? Loc.T("settings.maxfps.vsync")
+                       : cap == GameSettings.MaxFpsUnlimited ? Loc.T("settings.maxfps.unlimited")
+                       : Loc.T("settings.maxfps.value", cap);
+
+        GUILayout.Label(Loc.T("settings.maxfps", capText), labelStyle);
+
+        // Der Regler zeigt bei VSync/unbegrenzt den Wert 60; er aendert nur etwas, wenn man ihn bewegt.
+        float shown = cap > 0 ? cap : 60f;
+        float newCap = MenuNav.Slider(shown, GameSettings.MinFpsCap, GameSettings.MaxFpsCap, 10f, GUILayout.Height(28f));
+        newCap = Mathf.Round(newCap / 10f) * 10f;
+
+        if (!Mathf.Approximately(newCap, shown))
+            GameSettings.MaxFps = Mathf.RoundToInt(newCap);
+
+        // Schnellknoepfe: der aktive ist eingedrueckt dargestellt.
+        GUILayout.BeginHorizontal();
+
+        if (MenuNav.Toggle(cap == GameSettings.MaxFpsVsync, Loc.T("settings.maxfps.vsync"), buttonStyle) && cap != GameSettings.MaxFpsVsync)
+            GameSettings.MaxFps = GameSettings.MaxFpsVsync;
+
+        if (MenuNav.Toggle(cap == 60, "60", buttonStyle) && cap != 60)
+            GameSettings.MaxFps = 60;
+
+        if (MenuNav.Toggle(cap == 144, "144", buttonStyle) && cap != 144)
+            GameSettings.MaxFps = 144;
+
+        if (MenuNav.Toggle(cap == GameSettings.MaxFpsUnlimited, Loc.T("settings.maxfps.unlimited"), buttonStyle) && cap != GameSettings.MaxFpsUnlimited)
+            GameSettings.MaxFps = GameSettings.MaxFpsUnlimited;
+
+        GUILayout.EndHorizontal();
+
+        // VSync-Zustand deutlich sichtbar: gruen = an, grau = aus (wirklicher Wert von Unity).
+        bool vsyncOn = GameSettings.VsyncActive;
+        Color oldColor = GUI.contentColor;
+        GUI.contentColor = vsyncOn ? new Color(0.45f, 1f, 0.5f) : new Color(0.75f, 0.75f, 0.75f);
+        GUILayout.Label(Loc.T(vsyncOn ? "settings.vsync.on" : "settings.vsync.off"), smallStyle);
+        GUI.contentColor = oldColor;
+
+        GUILayout.Space(10f);
+
+        // ----- FPS-Anzeige (oben rechts) -----
+        GUILayout.Label(Loc.T("settings.fps"), labelStyle);
+
+        GUILayout.BeginHorizontal();
+
+        string[] fpsNames =
+        {
+            Loc.T("settings.fps.off"), Loc.T("settings.fps.simple"), Loc.T("settings.fps.detailed")
+        };
+
+        for (int m = 0; m < fpsNames.Length; m++)
+        {
+            bool selected = GameSettings.FpsMode == m;
+
+            if (MenuNav.Toggle(selected, fpsNames[m], buttonStyle) && !selected)
+                GameSettings.FpsMode = m;
+        }
+
+        GUILayout.EndHorizontal();
+
+        GUILayout.Space(10f);
 
         // Vorschau mit der eingestellten Groesse
         GUILayout.Label(Loc.T("settings.preview"), labelStyle);

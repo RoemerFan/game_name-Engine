@@ -63,6 +63,13 @@ public class BlastFurnace : MonoBehaviour, IMeltOwner, IPowerConsumer, ISaveable
     [SerializeField] private float hearthIronCapacityKg = 60f;
     [SerializeField] private float hearthSlagCapacityKg = 40f;
 
+    [Header("Zusammensetzung")]
+    [Tooltip("Der Koks im Hochofen macht das Eisen kohlenstoffreich (Roheisen). Das ist der Kohlenstoffanteil (Prozent), " +
+             "dem das frische Eisen zustrebt.")]
+    [SerializeField] private float carbonSaturationPercent = 4.3f;
+    [Tooltip("Wie stark das frische Eisen den Kohlenstoff aufnimmt (0 = gar nicht, 1 = voll bis zur Saettigung).")]
+    [Range(0f, 1f)] [SerializeField] private float carbonPickup = 0.9f;
+
     [Header("Hitze")]
     [SerializeField] private float ambientC = 20f;
     [Tooltip("Aufheizung in Grad pro Sekunde bei vollem Feuer.")]
@@ -130,6 +137,8 @@ public class BlastFurnace : MonoBehaviour, IMeltOwner, IPowerConsumer, ISaveable
     private float wear;             // 0 = neu, 1 = defekt
     private string oreMetal = "";   // Metall des Erzes im Schacht (ID aus der MetalRegistry)
     private string hearthMetal = "";// Metall im Herd
+    private float[] oreComp;        // mittlere Zusammensetzung des Erzes im Schacht (Prozent)
+    private float[] hearthComp;     // Zusammensetzung des fluessigen Eisens im Herd (Prozent)
     private Port[] meltPorts;       // Schmelze-Anschluesse (zur Giesserei)
     private float ingotAccum;       // abgelassenes Metall, aus dem noch kein Barren wurde (kg)
     private float slagAccum;        // dasselbe fuer Schlacke (kg)
@@ -240,10 +249,13 @@ public class BlastFurnace : MonoBehaviour, IMeltOwner, IPowerConsumer, ISaveable
 
     // Passt noch ein Stueck dieser Art hinein? Bei Erz gehoert die Metall-ID dazu
     // (leer = Eisen).
+    // "metal" darf Metall und Zusammensetzung enthalten ("Iron#Fe:96,Mn:1").
     public bool CanAccept(ItemKind kind, string metal = "")
     {
         if (IsBroken)
             return false;
+
+        metal = Composition.BaseOf(metal);
 
         if (kind == ItemKind.Ore)
         {
@@ -276,8 +288,13 @@ public class BlastFurnace : MonoBehaviour, IMeltOwner, IPowerConsumer, ISaveable
 
         if (kind == ItemKind.Ore)
         {
+            string baseMetal = Composition.BaseOf(metal);
+
             if (ore <= 0.01f)
-                oreMetal = string.IsNullOrEmpty(metal) ? "Iron" : metal;
+                oreMetal = string.IsNullOrEmpty(baseMetal) ? "Iron" : baseMetal;
+
+            // Mittlere Zusammensetzung des Erzes im Schacht nach Stueckzahl.
+            Composition.MixInto(ref oreComp, ore, Composition.OrDefault(Composition.CompOf(metal), oreMetal), 1f);
 
             ore += 1f;
         }
@@ -336,9 +353,16 @@ public class BlastFurnace : MonoBehaviour, IMeltOwner, IPowerConsumer, ISaveable
 
             if (melt > 0f)
             {
+                // Neues Eisen: Zusammensetzung des Erzes, dazu Kohlenstoff aus dem Koks. Mit dem Eisen im
+                // Herd nach Gewicht mischen.
+                float newIron = melt * def.oreYieldKg;
+                float[] batch = Composition.Copy(oreComp ?? Composition.OrDefault("", oreMetal));
+                Composition.MoveToward(batch, "C", carbonSaturationPercent, carbonPickup);
+                Composition.MixInto(ref hearthComp, hearthIron, batch, newIron);
+
                 ore -= melt;
                 coal -= melt * def.coalPerOre;
-                hearthIron += melt * def.oreYieldKg;
+                hearthIron += newIron;
                 hearthSlag += melt * def.slagPerOreKg;
                 hearthMetal = oreMetal;
                 smelting = true;
@@ -418,7 +442,7 @@ public class BlastFurnace : MonoBehaviour, IMeltOwner, IPowerConsumer, ISaveable
         {
             ingotAccum -= ingotMassKg;
             SpawnItem(ingotPrefab, ItemKind.Ingot,
-                string.IsNullOrEmpty(hearthMetal) ? "Iron" : hearthMetal, ingotMassKg);
+                Composition.Pack(string.IsNullOrEmpty(hearthMetal) ? "Iron" : hearthMetal, hearthComp), ingotMassKg);
         }
 
         for (int i = 0; i < 3 && slagAccum >= slagChunkMassKg; i++)
@@ -517,7 +541,8 @@ public class BlastFurnace : MonoBehaviour, IMeltOwner, IPowerConsumer, ISaveable
 
     public string GetMelt(Port port)
     {
-        return (port.Medium == PortMedium.Melt && hearthIron > 0.001f) ? hearthMetal : "";
+        // Metall und Zusammensetzung zusammen ("Iron#Fe:95,C:4"), die Giesserei entpackt es.
+        return (port.Medium == PortMedium.Melt && hearthIron > 0.001f) ? Composition.Pack(hearthMetal, hearthComp) : "";
     }
 
     public float GetMeltTemp(Port port)
@@ -625,6 +650,13 @@ public class BlastFurnace : MonoBehaviour, IMeltOwner, IPowerConsumer, ISaveable
             water.ToString("F1"),
             (wear * 100f).ToString("F0"));
 
+        // Zusammensetzung des Eisens im Herd.
+        if (hearthIron > 0.5f && hearthComp != null)
+        {
+            string cls = Composition.ClassName(hearthComp);
+            text += "\n" + (cls.Length > 0 ? cls + ": " : "") + Composition.DescribeShort(hearthComp);
+        }
+
         GameSettings.DrawBoxAbove(screen, text);
     }
 
@@ -644,6 +676,8 @@ public class BlastFurnace : MonoBehaviour, IMeltOwner, IPowerConsumer, ISaveable
         bag.SetFloat("slagAccum", slagAccum);
         bag.SetString("oreMetal", oreMetal);
         bag.SetString("hearthMetal", hearthMetal);
+        bag.SetString("oreComp", Composition.Format(oreComp));
+        bag.SetString("hearthComp", Composition.Format(hearthComp));
     }
 
     public void LoadState(StateBag bag)
@@ -656,6 +690,8 @@ public class BlastFurnace : MonoBehaviour, IMeltOwner, IPowerConsumer, ISaveable
         wear = Mathf.Clamp01(bag.GetFloat("wear", wear));
         oreMetal = bag.GetString("oreMetal", oreMetal);
         hearthMetal = bag.GetString("hearthMetal", hearthMetal);
+        oreComp = Composition.Parse(bag.GetString("oreComp", ""));
+        hearthComp = Composition.Parse(bag.GetString("hearthComp", ""));
 
         float iron = Mathf.Clamp(bag.GetFloat("iron", hearthIron), 0f, hearthIronCapacityKg);
         float slag = Mathf.Clamp(bag.GetFloat("slag", hearthSlag), 0f, hearthSlagCapacityKg);

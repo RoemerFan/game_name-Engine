@@ -18,8 +18,16 @@ public class MetalRegistry : MonoBehaviour
 
     public List<AlloyRule> alloys = new List<AlloyRule>();
 
+    [Header("Zusammensetzung (optional)")]
+    [Tooltip("Welche Elemente es gibt (Fe, C, Mn ...). Leer = eingebaute Liste. Neue Elemente immer unten anhaengen.")]
+    public List<ElementDef> elements = new List<ElementDef>();
+
+    [Tooltip("Namen aus der Zusammensetzung (Stahl, Gusseisen ...). Leer = eingebaute Regeln. Die erste passende Regel gilt.")]
+    public List<ClassRule> classes = new List<ClassRule>();
+
     void Awake()
     {
         Metals.SetAll(metals, alloys);
+        Composition.SetAll(elements, classes);
     }
 }

@@ -67,6 +67,8 @@ public static class GoodsNames
             case ItemKind.Coal: return "Coal";
             case ItemKind.Ore: return metal + "Ore";
             case ItemKind.Ingot: return metal + "Ingots";
+            case ItemKind.Sheet: return metal + "Sheets";
+            case ItemKind.Rod: return metal + "Rods";
             default: return "";
         }
     }

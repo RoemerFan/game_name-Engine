@@ -142,7 +142,7 @@ public class TrainGauge : MonoBehaviour
             return;
 
         boiler = loco.GetComponentInChildren<Boiler>(true);
-        tender = loco.tender != null ? loco.tender : loco.GetComponentInChildren<TrainTender>(true);
+        tender = loco.ActiveTender != null ? loco.ActiveTender : loco.GetComponentInChildren<TrainTender>(true);
     }
 
     void Update()

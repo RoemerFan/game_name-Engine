@@ -278,6 +278,12 @@ public class VoxelDigger : MonoBehaviour
             SpawnDrop(ironDropPrefab, center, ItemKind.Ore);
     }
 
+    // Zusammensetzung des Erzes in der Naehe eines Punkts (aus dem Vorkommen). Leer = Standard des Metalls.
+    private string OreCompAt(Vector3 position)
+    {
+        return world != null ? world.OreCompositionAt(position, 80f, BlockType.Iron) : "";
+    }
+
     // Erzeugt Kohle- oder Erzstuecke an einer Stelle (z. B. an der Verladestation einer Mine, nach dem Kaufen).
     // Gibt false zurueck, wenn dafuer kein Prefab eingetragen ist (Coal Drop Prefab / Iron Drop Prefab).
     public bool DropPieces(ItemKind kind, int count, Vector3 position, float spread)
@@ -293,6 +299,10 @@ public class VoxelDigger : MonoBehaviour
 
         if (kind == ItemKind.Ore && string.IsNullOrEmpty(metal))
             metal = "Iron";
+
+        // Erz aus dem Vorkommen in der Naehe bekommt dessen Zusammensetzung.
+        if (kind == ItemKind.Ore)
+            metal = Composition.Pack(Composition.BaseOf(metal), OreCompAt(position));
 
         for (int i = 0; i < count; i++)
         {
@@ -321,6 +331,9 @@ public class VoxelDigger : MonoBehaviour
 
         if (kind == ItemKind.Ore && string.IsNullOrEmpty(metal))
             metal = "Iron";
+
+        if (kind == ItemKind.Ore)
+            metal = Composition.Pack(Composition.BaseOf(metal), OreCompAt(center));
 
         Vector3 velocity = Random.insideUnitSphere * 0.8f + Vector3.up * 1.5f;
 

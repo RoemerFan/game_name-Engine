@@ -394,6 +394,37 @@ Transform:
   m_Children: []
   m_Father: {fileID: 997635335}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &285090779
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 285090780}
+  m_Layer: 0
+  m_Name: 2
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &285090780
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 285090779}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -6.204, y: 0.904, z: 7.96}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1152310066}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &309461498
 GameObject:
   m_ObjectHideFlags: 0
@@ -532,8 +563,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: de9afee1b23b94344a2a7d86e1cab80b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  showMainMenu: 0
-  gameTitle: Game1
+  showMainMenu: 1
+  gameTitle: Factokreativ
   backgroundColor: {r: 0.04, g: 0.05, b: 0.07, a: 0.88}
   backgroundImage: {fileID: 0}
   playerController: {fileID: 1934372192}
@@ -627,6 +658,11 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 330217675}
   m_CullTransparentMesh: 1
+--- !u!1 &351266548 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 4034259762096643568, guid: c5e56f04e45a9bf45961052901e94057, type: 3}
+  m_PrefabInstance: {fileID: 174156616351504583}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &393302227
 GameObject:
   m_ObjectHideFlags: 0
@@ -713,6 +749,8 @@ MonoBehaviour:
       outcropChance: 0.2
       dipMaxDegrees: 0
       ragged: 0.35
+      oreComposition: 
+      compositionSpread: 1.2
       startDistance: 35
       startRadius: 8
     - name: Kohlefloez
@@ -732,6 +770,8 @@ MonoBehaviour:
       outcropChance: 0.35
       dipMaxDegrees: 2.5
       ragged: 0.2
+      oreComposition: 
+      compositionSpread: 1.2
       startDistance: 0
       startRadius: 8
     - name: Eisenlinse
@@ -751,6 +791,8 @@ MonoBehaviour:
       outcropChance: 0
       dipMaxDegrees: 0
       ragged: 0.4
+      oreComposition: Fe:96,Mn:1.5,Si:1,P:0.8,S:0.3,Cu:0.4
+      compositionSpread: 1.2
       startDistance: 90
       startRadius: 12
   coalScale: 0.2
@@ -765,6 +807,7 @@ MonoBehaviour:
   terrainShader: {fileID: 4800000, guid: c2df6933401f1df40a8437dff96c43b1, type: 3}
   textureMeters: 1.5
   blendSharpness: 1.8
+  terrainCastsShadows: 0
   player: {fileID: 1934372191}
   spawnHeightOffset: 1.5
   viewRadiusChunks: 20
@@ -785,9 +828,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c9029672b4bbc20438bf46f74c9b62e4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  regionSizeMeters: 100
-  villageChance: 0.45
-  minDistanceFromSpawn: 30
+  regionSizeMeters: 200
+  villageChance: 1
+  minDistanceFromSpawn: 0
   maxHeightRange: 4
   minBuildings: 8
   maxBuildings: 8
@@ -968,6 +1011,16 @@ MonoBehaviour:
   mineVolumeScale: 1
   mineStationPrefab: {fileID: 0}
   mineStationFootprint: {x: 10, y: 8}
+  enablePaths: 1
+  pathLinkChance: 1
+  pathMaxLinkDistance: 520
+  pathWidth: 1.8
+  minePathWidth: 2.6
+  pathGroove: 0.07
+  pathSoftEdge: 0.7
+  pathMeander: 8
+  pathSegmentLength: 4
+  pathSnapToStreet: 40
   spawnRadius: 130
   despawnMargin: 40
 --- !u!1 &402105922
@@ -1461,6 +1514,93 @@ Transform:
   m_Children: []
   m_Father: {fileID: 997635335}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &891982082
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 891982083}
+  m_Layer: 0
+  m_Name: 1
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &891982083
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 891982082}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -6.194, y: 0.741, z: 7.963}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1152310066}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &919496419
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 919496420}
+  - component: {fileID: 919496421}
+  m_Layer: 0
+  m_Name: GENERATOR
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &919496420
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 919496419}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -6.112872, y: 4.33, z: 12.57}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &919496421
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 919496419}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0aa4b6e89b2df7740a533ad24fec8abf, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  kind: 0
+  metal: 
+  massKg: 1
+  itemPrefab: {fileID: 0}
+  intervalSeconds: 3
+  intervalJitter: 0
+  maxAlive: 10
+  spawnPoint: {fileID: 0}
+  spread: 0.1
+  launchVelocity: {x: 0, y: 0, z: 0}
+  running: 1
+  fallbackSize: {x: 0.25, y: 0.2, z: 0.25}
 --- !u!1 &924666601
 GameObject:
   m_ObjectHideFlags: 0
@@ -1790,6 +1930,7 @@ Transform:
   - {fileID: 328289204}
   - {fileID: 1604400450}
   - {fileID: 1478445138}
+  - {fileID: 1152310066}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1138856063 stripped
@@ -1797,6 +1938,55 @@ GameObject:
   m_CorrespondingSourceObject: {fileID: 1681925456805301685, guid: 0fb63911d3bf51841b464d2aac94d315, type: 3}
   m_PrefabInstance: {fileID: 6779931618417443555}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1152310065
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1152310066}
+  - component: {fileID: 1152310067}
+  m_Layer: 0
+  m_Name: DISTANCE MEASURE
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1152310066
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1152310065}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 891982083}
+  - {fileID: 285090780}
+  m_Father: {fileID: 997635335}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1152310067
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1152310065}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7090d1c5a7cacbf459cf6f5bbffde57a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  pointA: {fileID: 891982083}
+  pointB: {fileID: 285090780}
+  spaceReference: {fileID: 0}
 --- !u!1001 &1199358142
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -2127,6 +2317,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fab61011b62d8a847a34e214aa256169, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  gauge: 1.68
+  railHeadWidth: 0.1
+  railHeight: 0.13
+  sleeperLength: 2.6
+  sleeperWidth: 0.3
+  sleeperHeight: 0.13
+  sleeperSpacing: 1
+  ballastHalfTop: 1.6
+  ballastHalfBottom: 2
+  minCurveRadius: 30
   world: {fileID: 393302229}
   ballastMaterial: {fileID: 0}
   sleeperMaterial: {fileID: 0}
@@ -2148,6 +2348,7 @@ MonoBehaviour:
     enginePlaceholder: 0
     tenderPrefab: {fileID: 0}
     tenderPlaceholder: 0
+    noBuiltInTender: 0
   - id: diesel
     displayName: Diesellok
     bodyPrefab: {fileID: 0}
@@ -2155,6 +2356,7 @@ MonoBehaviour:
     enginePlaceholder: 1
     tenderPrefab: {fileID: 0}
     tenderPlaceholder: 1
+    noBuiltInTender: 0
   - id: electric
     displayName: E-Lok
     bodyPrefab: {fileID: 0}
@@ -2162,6 +2364,15 @@ MonoBehaviour:
     enginePlaceholder: 2
     tenderPrefab: {fileID: 0}
     tenderPlaceholder: 2
+    noBuiltInTender: 0
+  - id: bavaria
+    displayName: Bavaria
+    bodyPrefab: {fileID: 7626089995053915823}
+    enginePrefab: {fileID: 351266548}
+    enginePlaceholder: 0
+    tenderPrefab: {fileID: 0}
+    tenderPlaceholder: 0
+    noBuiltInTender: 1
   shaftLength: 3.5
   wagons:
   - id: hopper
@@ -2169,7 +2380,7 @@ MonoBehaviour:
     bodyPrefab: {fileID: 0}
     placeholder: 0
   autoCouple: 1
-  cabControls: 0
+  cabControls: 1
   couplingSpeed: 2
   selectedLocomotive: 0
   switchLevelRun: 6
@@ -2181,6 +2392,7 @@ MonoBehaviour:
   railTerrainFollowing: 2.5
   railMaxGradePercent: 6
   railSearchBudget: 9000
+  railSearchMsPerFrame: 2
   railVisibleDistance: 180
   playerCamera: {fileID: 1955481299}
   parallelSpacing: 3
@@ -2499,6 +2711,8 @@ MonoBehaviour:
   - {fileID: 6184896227040314351, guid: a58e1334393f5a14bb0d5e589760fc4d, type: 3}
   - {fileID: 4811049884043938394, guid: 8d4d47bad5b4af946b32db0aec370e27, type: 3}
   - {fileID: 6690113875324179468, guid: 903aca69f4198ba4c87e471f217986b6, type: 3}
+  - {fileID: 7626089995053915823}
+  - {fileID: 919496419}
   rotationStep: 5
   maxBuildDistance: 20
   gridToggleKey: 103
@@ -2800,6 +3014,63 @@ GameObject:
   m_CorrespondingSourceObject: {fileID: 3192953445695648501, guid: 8308ab0e0ff9b024d927c3df7a15c349, type: 3}
   m_PrefabInstance: {fileID: 4963705223516022060}
   m_PrefabAsset: {fileID: 0}
+--- !u!1001 &174156616351504583
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 6161341240366259607, guid: c5e56f04e45a9bf45961052901e94057, type: 3}
+      propertyPath: m_Name
+      value: Steam Locomotive
+      objectReference: {fileID: 0}
+    - target: {fileID: 6804306438692812305, guid: c5e56f04e45a9bf45961052901e94057, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -7.04
+      objectReference: {fileID: 0}
+    - target: {fileID: 6804306438692812305, guid: c5e56f04e45a9bf45961052901e94057, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 1.62
+      objectReference: {fileID: 0}
+    - target: {fileID: 6804306438692812305, guid: c5e56f04e45a9bf45961052901e94057, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 7.96
+      objectReference: {fileID: 0}
+    - target: {fileID: 6804306438692812305, guid: c5e56f04e45a9bf45961052901e94057, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6804306438692812305, guid: c5e56f04e45a9bf45961052901e94057, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6804306438692812305, guid: c5e56f04e45a9bf45961052901e94057, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6804306438692812305, guid: c5e56f04e45a9bf45961052901e94057, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6804306438692812305, guid: c5e56f04e45a9bf45961052901e94057, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6804306438692812305, guid: c5e56f04e45a9bf45961052901e94057, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6804306438692812305, guid: c5e56f04e45a9bf45961052901e94057, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: c5e56f04e45a9bf45961052901e94057, type: 3}
 --- !u!1001 &858328518140013846
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -2808,10 +3079,22 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 5293411071828504129, guid: 903aca69f4198ba4c87e471f217986b6, type: 3}
+      propertyPath: m_Materials.Array.data[0]
+      value: 
+      objectReference: {fileID: 2100000, guid: 05717cd893849ab42af9dbbafbb39f3e, type: 2}
     - target: {fileID: 6690113875324179468, guid: 903aca69f4198ba4c87e471f217986b6, type: 3}
       propertyPath: m_Name
       value: Locomotive Shed
       objectReference: {fileID: 0}
+    - target: {fileID: 7128906327450442402, guid: 903aca69f4198ba4c87e471f217986b6, type: 3}
+      propertyPath: m_Materials.Array.data[0]
+      value: 
+      objectReference: {fileID: 2100000, guid: 05717cd893849ab42af9dbbafbb39f3e, type: 2}
+    - target: {fileID: 7715851160020185443, guid: 903aca69f4198ba4c87e471f217986b6, type: 3}
+      propertyPath: m_Materials.Array.data[0]
+      value: 
+      objectReference: {fileID: 2100000, guid: 05717cd893849ab42af9dbbafbb39f3e, type: 2}
     - target: {fileID: 8474735527741580983, guid: 903aca69f4198ba4c87e471f217986b6, type: 3}
       propertyPath: m_LocalPosition.x
       value: -4.09
@@ -3993,6 +4276,11 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 8d929248deff0374e9887b87fdf833b8, type: 3}
+--- !u!1 &7626089995053915823 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 6161341240366259607, guid: c5e56f04e45a9bf45961052901e94057, type: 3}
+  m_PrefabInstance: {fileID: 174156616351504583}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1001 &8037659118206679700
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -4045,6 +4333,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: Battery_Simple
       objectReference: {fileID: 0}
+    - target: {fileID: 8303612390798211482, guid: 011d4858c511ecb4eb57122c5c075be0, type: 3}
+      propertyPath: m_Materials.Array.data[0]
+      value: 
+      objectReference: {fileID: 2100000, guid: 8ca797093341ed740b08799f49de5ae6, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -4251,3 +4543,5 @@ SceneRoots:
   - {fileID: 309461499}
   - {fileID: 6045875217369377317}
   - {fileID: 858328518140013846}
+  - {fileID: 174156616351504583}
+  - {fileID: 919496420}

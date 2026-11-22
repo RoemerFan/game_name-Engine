@@ -343,10 +343,10 @@ public class LocoShed : MonoBehaviour, IPortOwner, ISaveable
     public bool ServiceLocomotive(Locomotive loco, float dt)
     {
         {
-            if (loco == null || Mathf.Abs(loco.speed) > maxServiceSpeed || loco.tender == null)
+            if (loco == null || Mathf.Abs(loco.speed) > maxServiceSpeed || loco.ActiveTender == null)
                 return false;
 
-            TrainTender tender = loco.tender;
+            TrainTender tender = loco.ActiveTender;
             bool served = false;
 
             if (tender.HasWaterTank && water > 0f && tender.WaterFraction < 0.999f)

@@ -18,6 +18,17 @@ public class BoilerVisuals : MonoBehaviour
     [Header("Quelle")]
     [SerializeField] private Boiler boiler;
 
+    [Header("Fallback (einfache Ersatz-Effekte)")]
+    [Tooltip("An: Fehlt etwas (Flammen, Licht, Kohlestueck-Prefab), baut das Skript einfache Ersatz-Effekte selbst. " +
+             "Was du unten selbst einsetzt, wird NICHT ersetzt.")]
+    [SerializeField] private bool buildFallbackEffects = false;
+
+    [Tooltip("Stelle der Flammen und des Lichts. Leer = Kohle-Mittelpunkt bzw. dieses Objekt.")]
+    [SerializeField] private Transform fireboxPoint;
+
+    [Tooltip("Groesse der Ersatz-Kohlestuecke (Meter).")]
+    [SerializeField] private float fallbackCoalSize = 0.07f;
+
     [Header("Feuer")]
     [Tooltip("Flammen, Funken usw. Jedes Partikelsystem einzeln eintragen.")]
     [SerializeField] private ParticleSystem[] flames;
@@ -196,8 +207,20 @@ public class BoilerVisuals : MonoBehaviour
         }
     }
 
+    // Fuer Platzhalter: Fallback-Effekte einschalten und Feuerstelle festlegen (vor dem ersten Bild aufrufen).
+    public void UseFallback(Transform firePoint, Vector3 pileSize)
+    {
+        buildFallbackEffects = true;
+        fireboxPoint = firePoint;
+        coalPileCenter = firePoint;
+        coalPileSize = pileSize;
+    }
+
     private void Start()
     {
+        if (buildFallbackEffects)
+            BuildFallbackFire();
+
         flameFx = Build(flames);
         smokeFx = Build(chimneySmoke);
         steamFx = Build(steam);
@@ -413,6 +436,82 @@ public class BoilerVisuals : MonoBehaviour
             needleBaseRotation * Quaternion.AngleAxis(needleAngle, needleAxis);
     }
 
+    // ---------- Fallback-Feuer ----------
+
+    private Material fallbackFlameMaterial;
+    private GameObject fallbackCoalProto;
+
+    // Baut einfache Flammen und ein Licht, soweit nichts eingetragen ist.
+    private void BuildFallbackFire()
+    {
+        Transform point = fireboxPoint != null ? fireboxPoint : (coalPileCenter != null ? coalPileCenter : transform);
+
+        if (flames == null || flames.Length == 0)
+        {
+            GameObject go = new GameObject("FlammenFallback");
+            go.transform.SetParent(point, false);
+            go.transform.localPosition = new Vector3(0f, 0.03f, 0f);
+            go.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);   // Kegel zeigt nach oben
+
+            ParticleSystem p = go.AddComponent<ParticleSystem>();
+            p.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+            ParticleSystem.MainModule main = p.main;
+            main.loop = true;
+            main.playOnAwake = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;   // Flammen bleiben im Feuerraum
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.7f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.15f, 0.3f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.15f);
+            main.startColor = new Color(1f, 0.55f, 0.15f, 0.9f);
+            main.maxParticles = 80;
+
+            ParticleSystem.EmissionModule em = p.emission;
+            em.rateOverTime = 30f;   // Maximalwert bei vollem Feuer (BoilerVisuals skaliert ihn)
+
+            ParticleSystem.ShapeModule shape = p.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(Mathf.Max(0.05f, coalPileSize.x * 0.7f), Mathf.Max(0.05f, coalPileSize.z * 0.7f), 0.01f);
+
+            ParticleSystem.SizeOverLifetimeModule size = p.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(1f, 0.2f)));
+
+            // Gelb -> Orange -> Rot, am Ende ausblenden.
+            ParticleSystem.ColorOverLifetimeModule col = p.colorOverLifetime;
+            col.enabled = true;
+            Gradient g = new Gradient();
+            g.SetKeys(
+                new[] { new GradientColorKey(new Color(1f, 0.9f, 0.4f), 0f), new GradientColorKey(new Color(1f, 0.35f, 0.05f), 0.6f), new GradientColorKey(new Color(0.6f, 0.05f, 0f), 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.15f), new GradientAlphaKey(0f, 1f) });
+            col.color = g;
+
+            ParticleSystemRenderer r = go.GetComponent<ParticleSystemRenderer>();
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            fallbackFlameMaterial = TrainSmoke.MakeParticleMaterial(true);
+            r.sharedMaterial = fallbackFlameMaterial;
+
+            flames = new[] { p };
+        }
+
+        if (fireLight == null)
+        {
+            GameObject lg = new GameObject("FeuerLichtFallback");
+            lg.transform.SetParent(point, false);
+            lg.transform.localPosition = new Vector3(0f, 0.1f, -0.1f);
+
+            Light l = lg.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.color = new Color(1f, 0.55f, 0.2f);
+            l.range = 3.5f;
+            l.shadows = LightShadows.None;
+            l.enabled = false;
+
+            fireLight = l;
+        }
+    }
+
     // ---------- Kohle im Feuerraum ----------
 
     private static float Rnd(System.Random rng, float min, float max)
@@ -424,8 +523,19 @@ public class BoilerVisuals : MonoBehaviour
     // Die unteren Stuecke liegen auf dem Rost, die oberen auf dem Haufen.
     private void BuildCoalPieces()
     {
-        if (coalPiecePrefab == null || maxCoalPieces <= 0)
+        if (maxCoalPieces <= 0)
             return;
+
+        // Kein Kohlestueck-Prefab: bei eingeschaltetem Fallback ein einfacher dunkler Quader.
+        GameObject proto = coalPiecePrefab;
+
+        if (proto == null)
+        {
+            if (!buildFallbackEffects)
+                return;
+
+            proto = MakeFallbackCoal();
+        }
 
         Transform center = coalPileCenter != null ? coalPileCenter : transform;
 
@@ -433,7 +543,7 @@ public class BoilerVisuals : MonoBehaviour
         Material source = null;
 
         foreach (Renderer r in
-            coalPiecePrefab.GetComponentsInChildren<Renderer>(true))
+            proto.GetComponentsInChildren<Renderer>(true))
         {
             if (r.sharedMaterial != null)
             {
@@ -473,7 +583,7 @@ public class BoilerVisuals : MonoBehaviour
                 Mathf.Sin(angle) * radius * coalPileSize.z * 0.5f
             );
 
-            GameObject piece = Instantiate(coalPiecePrefab, center);
+            GameObject piece = Instantiate(proto, center);
             piece.name = "CoalPiece";
 
             Transform t = piece.transform;
@@ -481,7 +591,7 @@ public class BoilerVisuals : MonoBehaviour
             t.localRotation = Quaternion.Euler(
                 Rnd(rng, 0f, 360f), Rnd(rng, 0f, 360f), Rnd(rng, 0f, 360f)
             );
-            t.localScale = coalPiecePrefab.transform.localScale
+            t.localScale = proto.transform.localScale
                 * coalPieceScale * Rnd(rng, 0.85f, 1.15f);
 
             // Nur Optik: keine Physik, keine Raycast-Treffer.
@@ -515,6 +625,22 @@ public class BoilerVisuals : MonoBehaviour
             coalRenderers[i] = rends;
             coalPhase[i] = Rnd(rng, 0f, 100f);
         }
+
+        // Das Vorlagen-Stueck des Fallbacks wird nicht mehr gebraucht.
+        if (fallbackCoalProto != null)
+            Destroy(fallbackCoalProto);
+    }
+
+    // Vorlage fuer Ersatz-Kohle: kleiner dunkler Quader (inaktiv, wird nach dem Klonen entfernt).
+    private GameObject MakeFallbackCoal()
+    {
+        GameObject g = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        g.name = "CoalFallbackProto";
+        g.transform.localScale = Vector3.one * Mathf.Max(0.01f, fallbackCoalSize);
+        g.GetComponent<Renderer>().sharedMaterial = TrackManager.MakeMaterial(new Color(0.06f, 0.06f, 0.07f), 0.1f);
+        g.SetActive(false);
+        fallbackCoalProto = g;
+        return g;
     }
 
     // Zeigt so viele Stuecke, wie dem Kohlevorrat entsprechen.
@@ -592,6 +718,9 @@ public class BoilerVisuals : MonoBehaviour
     {
         if (coalMaterial != null)
             Destroy(coalMaterial);
+
+        if (fallbackFlameMaterial != null)
+            Destroy(fallbackFlameMaterial);
     }
 
     // Zeigt im Editor, wo die Kohle liegt (BoilerVisuals markieren).

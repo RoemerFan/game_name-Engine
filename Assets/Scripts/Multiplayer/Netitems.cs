@@ -582,7 +582,7 @@ public static class NetItems
             tag = go.AddComponent<ItemTag>();
 
         tag.kind = kind;
-        tag.metal = metal ?? "";
+        tag.SetPacked(metal);   // "metal" darf hier "Metall#Zusammensetzung" sein
         tag.massKg = mass;
 
         GetOrAdd(go);

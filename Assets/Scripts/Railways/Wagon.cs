@@ -38,8 +38,27 @@ public class Wagon : TrainCar, ISaveable
 
     public override float MassTons
     {
-        get { return emptyMassTons + (storage != null ? storage.Count * tonsPerItem : 0f); }
+        get
+        {
+            float t = emptyMassTons;
+
+            // Das Kohlelager eines Tender-Wagens wird vom Tender gezaehlt (sonst doppelt).
+            bool storageIsTender = tender != null && tender.coalStorage == storage;
+
+            if (storage != null && !storageIsTender)
+                t += storage.Count * tonsPerItem;
+
+            if (tender != null)
+                t += tender.SuppliesMassTons;
+
+            return t;
+        }
     }
+
+    [Header("Tender-Wagen (optional)")]
+    [Tooltip("Hat der Wagen einen TrainTender (Kohle/Diesel/Strom), dient er einer angekuppelten Lok als Tender. " +
+             "Leer = wird automatisch gefunden.")]
+    public TrainTender tender;
 
     [Header("Ladung")]
     [Tooltip("Das Lager mit den Stuecken (leer = wird automatisch gefunden).")]
@@ -77,6 +96,9 @@ public class Wagon : TrainCar, ISaveable
     {
         if (storage == null)
             storage = GetComponentInChildren<ItemStorage>(true);
+
+        if (tender == null)
+            tender = GetComponentInChildren<TrainTender>(true);
 
         if (hatchPlate != null && !plateInit)
         {

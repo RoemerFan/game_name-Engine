@@ -19,21 +19,44 @@ using UnityEngine;
 // =====================================================================
 public static class TrackSpec
 {
+    // Diese Werte stellst du im Inspector am TrackManager ein ("Gleis-Masse"). Der TrackManager uebertraegt sie beim
+    // Start hierher (Apply). Die Zahlen hier sind nur die Voreinstellung.
+
     // Abstand der beiden Schienen-INNENkanten (Meter). 1,0 m passt gut zu kleinen Dampfloks.
-    public const float Gauge = 1.0f;
+    public static float Gauge = 1.0f;
 
-    public const float RailHeadWidth = 0.07f;
-    public const float RailHeight = 0.09f;
+    public static float RailHeadWidth = 0.07f;
+    public static float RailHeight = 0.09f;
 
-    public const float SleeperLength = 1.5f;
-    public const float SleeperWidth = 0.16f;
-    public const float SleeperHeight = 0.10f;
-    public const float SleeperSpacing = 0.5f;
+    public static float SleeperLength = 1.5f;
+    public static float SleeperWidth = 0.16f;
+    public static float SleeperHeight = 0.10f;
+    public static float SleeperSpacing = 0.5f;
 
-    public const float BallastHeight = 0.20f;     // Oberkante des Schotters ueber dem Boden
-    public const float BallastSink = 0.10f;       // so tief reicht der Schotter in den Boden
-    public const float BallastHalfTop = 0.85f;    // halbe Breite oben
-    public const float BallastHalfBottom = 1.15f; // halbe Breite unten
+    public static float BallastHeight = 0.20f;     // Oberkante des Schotters ueber dem Boden
+    public static float BallastSink = 0.10f;       // so tief reicht der Schotter in den Boden
+    public static float BallastHalfTop = 0.85f;    // halbe Breite oben
+    public static float BallastHalfBottom = 1.15f; // halbe Breite unten
+
+    // Uebernimmt die Werte aus dem Inspector (mit sicheren Mindestwerten, damit nichts entartet).
+    public static void Apply(float gauge, float railHeadWidth, float railHeight,
+                             float sleeperLength, float sleeperWidth, float sleeperHeight, float sleeperSpacing,
+                             float ballastHalfTop, float ballastHalfBottom, float minRadius = 8f)
+    {
+        MinRadius = Mathf.Max(2f, minRadius);
+        Gauge = Mathf.Max(0.2f, gauge);
+        RailHeadWidth = Mathf.Max(0.01f, railHeadWidth);
+        RailHeight = Mathf.Max(0.01f, railHeight);
+        SleeperLength = Mathf.Max(0.3f, sleeperLength);
+        SleeperWidth = Mathf.Max(0.02f, sleeperWidth);
+        SleeperHeight = Mathf.Max(0.02f, sleeperHeight);
+        SleeperSpacing = Mathf.Max(0.1f, sleeperSpacing);
+
+        // Der Schotter muss mindestens so breit sein wie die Schwellen, sonst ragen sie heraus.
+        float minHalf = SleeperLength * 0.5f;
+        BallastHalfTop = Mathf.Max(minHalf, ballastHalfTop);
+        BallastHalfBottom = Mathf.Max(BallastHalfTop, ballastHalfBottom);
+    }
 
     // Laenge eines eigenen Gleisstuecks (Meter). Es wird alle PieceLength Meter gesetzt.
     public const float PieceLength = 1.0f;
@@ -42,7 +65,8 @@ public static class TrackSpec
     public static float RailTop { get { return BallastHeight + SleeperHeight + RailHeight; } }
 
     // Regeln fuer den Bau.
-    public const float MinRadius = 8f;       // engste Kurve (Meter)
+    // engste Kurve (Meter). Einstellbar am TrackManager ("Min Curve Radius"), hier nur die Voreinstellung.
+    public static float MinRadius = 8f;
     public const float MaxGrade = 0.08f;     // groesste Steigung (0,08 = 8 %)
     public const float MinEdgeLength = 1.5f; // kuerzestes Stueck (auch der kleinste Abstand einer Weiche zum Ende eines Gleises)
     public const float MaxEdgeLength = 60f;  // laengstes Stueck

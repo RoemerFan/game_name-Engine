@@ -245,6 +245,40 @@ public class VillageSystem : MonoBehaviour
     public GameObject mineStationPrefab;
     public Vector2 mineStationFootprint = new Vector2(10f, 8f);
 
+    [Header("Pfade (in den Boden eingearbeitet)")]
+    [Tooltip("An: Zwischen benachbarten Doerfern und von Doerfern zu ihren Minen entstehen Pfade. Sie sind Teil des Gelaendes " +
+             "(Gras wird zu Erde, der Boden sinkt leicht ein), keine aufgesetzten Platten. Sie entstehen aus dem Seed und " +
+             "sind bei allen Spielern gleich. Aenderungen gelten nur fuer noch nicht erzeugtes Gelaende.")]
+    public bool enablePaths = true;
+
+    [Tooltip("Wahrscheinlichkeit, dass zwei benachbarte Doerfer verbunden sind (0 bis 1).")]
+    [Range(0f, 1f)] public float pathLinkChance = 0.9f;
+
+    [Tooltip("Doerfer, deren Mitten weiter auseinander liegen (Meter), bekommen keinen Pfad.")]
+    public float pathMaxLinkDistance = 520f;
+
+    [Tooltip("Breite des Pfads zwischen Doerfern in Metern (der Kern; dazu kommt der weiche Rand).")]
+    public float pathWidth = 1.8f;
+
+    [Tooltip("Breite des Pfads zu einer Mine in Metern (meist etwas breiter, wegen Karren).")]
+    public float minePathWidth = 2.6f;
+
+    [Tooltip("Wie tief der Pfad einsinkt (Meter). 0 = nur die Farbe aendert sich, der Boden bleibt eben.")]
+    public float pathGroove = 0.07f;
+
+    [Tooltip("Breite des weichen Uebergangs am Pfadrand (Meter).")]
+    public float pathSoftEdge = 0.7f;
+
+    [Tooltip("Wie stark der Pfad auf der Strecke schlaengelt (Meter seitlich, hoechstens). 0 = gerade.")]
+    public float pathMeander = 8f;
+
+    [Tooltip("Laenge eines Pfad-Abschnitts in Metern (kleiner = glatter, aber mehr Rechenarbeit).")]
+    public float pathSegmentLength = 4f;
+
+    [Tooltip("Der Pfad beginnt am naechsten Strassenstueck des Dorfes, wenn es innerhalb dieses Abstands (Meter) vom " +
+             "Dorfrand in Richtung des Ziels liegt. Sonst beginnt er am Dorfrand.")]
+    public float pathSnapToStreet = 40f;
+
     [Header("Aufbau im Spiel")]
     [Tooltip("Gebaeude im Umkreis von so vielen Metern um den Spieler werden aufgebaut.")]
     public float spawnRadius = 130f;
@@ -402,19 +436,191 @@ public class VillageSystem : MonoBehaviour
 
     void EnsureRegion(int rx, int rz)
     {
-        long key = RegionKey(rx, rz);
+        PlanRegion(rx, rz);
 
-        if (plans.ContainsKey(key))
-            return;
+        if (enablePaths)
+            LinkRegion(rx, rz);
+    }
+
+    // Plant ein Dorf in dieser Region (einmal) und meldet sein Gelaende an.
+    VillagePlan PlanRegion(int rx, int rz)
+    {
+        long key = RegionKey(rx, rz);
+        VillagePlan existing;
+
+        if (plans.TryGetValue(key, out existing))
+            return existing;
 
         VillagePlan plan = BuildPlan(rx, rz);
         plans[key] = plan;
 
         if (plan == null)
-            return;
+            return null;
 
         known.Add(plan);
         RegisterTerrain(plan);
+        return plan;
+    }
+
+    // =====================================================================
+    //  Pfade
+    // =====================================================================
+
+    // Regionen, deren Pfade zu den vier Nachbarn schon angemeldet sind.
+    readonly HashSet<long> linkedRegions = new HashSet<long>();
+
+    // Verbundene Paare (damit ein Pfad nur einmal entsteht, egal von welcher Seite er gefunden wird).
+    readonly HashSet<string> linkedPairs = new HashSet<string>();
+
+    // Verbindet das Dorf dieser Region mit den Doerfern der vier Nachbarregionen.
+    // Ein Pfad kann nur durch Spalten fuehren, die zu einer der beiden Regionen gehoeren. Weil vor jeder neuen Spalte
+    // ihre Region hierher kommt, ist der Pfad angemeldet, bevor die Spalte entsteht.
+    void LinkRegion(int rx, int rz)
+    {
+        long key = RegionKey(rx, rz);
+
+        if (!linkedRegions.Add(key))
+            return;
+
+        VillagePlan self = PlanRegion(rx, rz);
+
+        if (self == null)
+            return;
+
+        LinkPair(self, rx, rz, rx + 1, rz, 0);
+        LinkPair(self, rx, rz, rx - 1, rz, 0);
+        LinkPair(self, rx, rz, rx, rz + 1, 1);
+        LinkPair(self, rx, rz, rx, rz - 1, 1);
+    }
+
+    void LinkPair(VillagePlan self, int rx, int rz, int nx, int nz, int axis)
+    {
+        // Eindeutiger Name des Paars: die "kleinere" Region plus die Achse.
+        int lx = Mathf.Min(rx, nx);
+        int lz = Mathf.Min(rz, nz);
+        string pair = lx + "|" + lz + "|" + axis;
+
+        if (linkedPairs.Contains(pair))
+            return;
+
+        VillagePlan other = PlanRegion(nx, nz);
+
+        if (other == null)
+            return;
+
+        linkedPairs.Add(pair);
+
+        // Zufall aus Seed und Paar: gleich auf jedem Rechner.
+        System.Random rnd = new System.Random(Hash(world.seed + 991, lx * 2 + axis, lz));
+
+        if (rnd.NextDouble() > pathLinkChance)
+            return;
+
+        Vector3 d = other.center - self.center;
+        d.y = 0f;
+
+        if (d.magnitude > pathMaxLinkDistance)
+            return;
+
+        // Immer von dem Dorf mit der kleineren Region zum anderen (stabile Richtung).
+        VillagePlan a = (rx < nx || (rx == nx && rz < nz)) ? self : other;
+        VillagePlan b = a == self ? other : self;
+
+        Vector3 from = PathStart(a, b.center);
+        Vector3 to = PathStart(b, a.center);
+
+        AddPathLine(from, to, pathWidth, Hash(world.seed, a.id, b.id));
+    }
+
+    // Anfang eines Pfads am Dorf "plan" in Richtung "target": am Dorfrand, oder am naechsten Strassenstueck.
+    Vector3 PathStart(VillagePlan plan, Vector3 target)
+    {
+        Vector3 dir = target - plan.center;
+        dir.y = 0f;
+
+        if (dir.sqrMagnitude < 1f)
+            return plan.center;
+
+        dir.Normalize();
+        Vector3 edge = plan.center + dir * plan.radius * 0.9f;
+
+        // Nahes Strassenstueck als Anschluss nehmen.
+        VillagePart best = null;
+        float bestDist = pathSnapToStreet;
+
+        foreach (VillagePart part in plan.parts)
+        {
+            if (part.type != PartStreet)
+                continue;
+
+            Vector3 q = part.pos - edge;
+            q.y = 0f;
+
+            if (q.magnitude < bestDist)
+            {
+                bestDist = q.magnitude;
+                best = part;
+            }
+        }
+
+        return best != null ? best.pos : edge;
+    }
+
+    // Legt einen schlaengelnden Pfad von "from" nach "to" an (Abschnitt fuer Abschnitt).
+    void AddPathLine(Vector3 from, Vector3 to, float width, int seed)
+    {
+        if (world == null)
+            return;
+
+        Vector3 d = to - from;
+        d.y = 0f;
+        float len = d.magnitude;
+
+        if (len < 2f)
+            return;
+
+        Vector3 dir = d / len;
+        Vector3 side = new Vector3(-dir.z, 0f, dir.x);
+
+        float segment = Mathf.Max(1.5f, pathSegmentLength);
+        int count = Mathf.Max(1, Mathf.CeilToInt(len / segment));
+        float amplitude = Mathf.Min(pathMeander, len * 0.15f);
+        float noiseOffset = (seed & 0xFFFF) * 0.37f;
+
+        Vector3 prev = from;
+
+        for (int i = 1; i <= count; i++)
+        {
+            float t = i / (float)count;
+
+            // Seitlicher Versatz: weiches Rauschen, an beiden Enden null.
+            float wobble = (Mathf.PerlinNoise(noiseOffset + t * len * 0.012f, noiseOffset * 0.5f) - 0.5f) * 2f *
+                           amplitude * Mathf.Sin(Mathf.PI * t);
+
+            Vector3 p = Vector3.Lerp(from, to, t) + side * wobble;
+
+            world.AddGeneratorPath(prev, p, width, pathGroove, pathSoftEdge);
+            prev = p;
+        }
+    }
+
+    // Pfad vom Dorf zur Verladestation einer Mine (nur wenn sie ausserhalb des Dorfes liegt).
+    void AddMinePath(VillagePlan plan, Vector3 stationPos, float stationDepth, int seed)
+    {
+        if (!enablePaths)
+            return;
+
+        Vector3 toStation = stationPos - plan.center;
+        toStation.y = 0f;
+
+        if (toStation.magnitude < plan.radius + 6f)
+            return;
+
+        // Das Pfadende liegt kurz vor der Station (nicht mitten in der eingeebneten Flaeche).
+        Vector3 dir = toStation.normalized;
+        Vector3 end = stationPos - dir * (stationDepth * 0.5f + 1f);
+
+        AddPathLine(PathStart(plan, stationPos), end, minePathWidth, seed);
     }
 
     // Alle Doerfer im Umkreis (auch noch nicht besuchte). Fuer Auftraege, Karte, Eisenbahn ...
@@ -1428,6 +1634,9 @@ public class VillageSystem : MonoBehaviour
 
         plan.parts.Add(part);
 
+        // Pfad vom Dorf zur Mine.
+        AddMinePath(plan, sp, mineStationFootprint.y, Hash(world.seed, plan.id, (int)(d.id & 0x7FFFFFFF)));
+
         // Die Teile werden nur gebaut, wenn der Spieler im Umkreis des Dorfes ist: bis zur Station erweitern.
         Vector3 dc = sp - plan.center;
         dc.y = 0f;
@@ -1659,6 +1868,7 @@ public class VillageSystem : MonoBehaviour
     // ---------- Anzeige zum Testen ----------
 
     GUIStyle hudStyle;
+    int hudStyleSize;
 
     void OnGUI()
     {
@@ -1684,12 +1894,20 @@ public class VillageSystem : MonoBehaviour
             }
         }
 
-        if (hudStyle == null)
+        // Schriftgroesse folgt der Einstellung (GameSettings.TextScale).
+        // Der Stil wird neu gebaut, sobald sich die Skalierung aendert.
+        int wantedSize = GameSettings.FontSize(16);
+
+        if (hudStyle == null || hudStyleSize != wantedSize)
         {
             hudStyle = new GUIStyle(GUI.skin.box);
             hudStyle.alignment = TextAnchor.UpperLeft;
-            hudStyle.fontSize = 14;
+            hudStyle.fontSize = wantedSize;
+            hudStyle.wordWrap = false;
+            hudStyle.richText = false;
+            hudStyle.padding = new RectOffset(wantedSize / 2, wantedSize / 2, wantedSize / 3, wantedSize / 3);
             hudStyle.normal.textColor = Color.white;
+            hudStyleSize = wantedSize;
         }
 
         string text = "Geld: " + PlayerWallet.Money.ToString("0.0");
@@ -1706,8 +1924,12 @@ public class VillageSystem : MonoBehaviour
                 text += g.Key + ": " + g.Value.ToString("0") + " / " + stockCapacity.ToString("0") + "\n";
         }
 
-        GUI.Box(new Rect(10f, Screen.height - 30f - (near != null ? 20f * (3 + GetState(near).stock.Count) : 0f),
-                         280f, 30f + (near != null ? 20f * (3 + GetState(near).stock.Count) : 0f)), text, hudStyle);
+        // Boxgroesse passend zum Text berechnen (statt fester 280 x 20 Pixel).
+        Vector2 size = hudStyle.CalcSize(new GUIContent(text.TrimEnd('\n')));
+        float boxW = Mathf.Min(size.x + 4f, Screen.width - 20f);
+        float boxH = Mathf.Min(size.y + 4f, Screen.height - 20f);
+
+        GUI.Box(new Rect(10f, Screen.height - boxH - 10f, boxW, boxH), text.TrimEnd('\n'), hudStyle);
     }
 
     // =====================================================================

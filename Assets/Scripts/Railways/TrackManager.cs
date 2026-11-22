@@ -38,12 +38,19 @@ public class LocomotiveRecipe
     public GameObject tenderPrefab;
     [Tooltip("Welcher Platzhalter-Tender, wenn kein Tender-Prefab eingetragen ist.")]
     public FuelType tenderPlaceholder = FuelType.Coal;
+
+    [Tooltip("An: Die Lok bekommt KEINEN eigenen Tender (die beiden Felder darueber werden ignoriert). Sie nutzt dann " +
+             "einen angekuppelten Tender-Wagen (Wagen-Typ mit TrainTender, z.B. 'Tender (Kohle)').")]
+    public bool noBuiltInTender = false;
 }
 
 // Wagen-Typen: so viele Platzhalter-Arten gibt es.
 public enum WagonKind
 {
-    Hopper   // offener Wagen mit Bodenklappe (Erz, Kohle, Barren ...)
+    Hopper,         // offener Wagen mit Bodenklappe (Erz, Kohle, Barren ...)
+    TenderCoal,     // Tender-Wagen: Kohlelager + Wassertank (fuer Dampfloks ohne eigenen Tender)
+    TenderDiesel,   // Tender-Wagen: Dieseltank
+    TenderElectric  // Tender-Wagen: Batterie
 }
 
 // Ein Wagen-Typ. Leeres Prefab = Platzhalter.
@@ -63,9 +70,51 @@ public class WagonRecipe
     public WagonKind placeholder = WagonKind.Hopper;
 }
 
+[DefaultExecutionOrder(-100)]   // frueh, damit die Gleis-Masse gilt, bevor andere Skripte sie benutzen
 public class TrackManager : MonoBehaviour
 {
     public static TrackManager Instance { get; private set; }
+
+    [Header("Gleis-Masse (Meter)")]
+    [Tooltip("Spurbreite: Abstand der beiden Schienen-INNENkanten. Alle Fahrzeuge muessen dazu passen (Radabstand). " +
+             "Aenderung gilt ab dem naechsten Start; im Mehrspieler muss sie bei allen gleich sein.")]
+    public float gauge = 1.0f;
+
+    [Tooltip("Breite des Schienenkopfs (die Metallteile der Schiene).")]
+    public float railHeadWidth = 0.07f;
+
+    [Tooltip("Hoehe der Schiene.")]
+    public float railHeight = 0.09f;
+
+    [Tooltip("Laenge einer Schwelle (quer zum Gleis).")]
+    public float sleeperLength = 1.5f;
+
+    [Tooltip("Breite einer Schwelle (in Fahrtrichtung).")]
+    public float sleeperWidth = 0.16f;
+
+    [Tooltip("Dicke einer Schwelle.")]
+    public float sleeperHeight = 0.10f;
+
+    [Tooltip("Abstand von Schwelle zu Schwelle (Mitte zu Mitte).")]
+    public float sleeperSpacing = 0.5f;
+
+    [Tooltip("Halbe Breite des Schotters oben. Mindestens halbe Schwellenlaenge.")]
+    public float ballastHalfTop = 0.85f;
+
+    [Tooltip("Halbe Breite des Schotters unten (am Boden).")]
+    public float ballastHalfBottom = 1.15f;
+
+    [Header("Kurven")]
+    [Tooltip("Engster Kurvenradius in Metern, den man beim Bauen noch bauen darf (und den der automatische Netzbau " +
+             "benutzt). Grosse, lange Fahrzeuge brauchen weitere Kurven: grob die 10- bis 15-fache Laenge des " +
+             "festen Radstands. Gilt fuer NEU gebaute Gleise; vorhandene bleiben, wie sie sind.")]
+    public float minCurveRadius = 8f;
+
+    private void ApplyTrackSpec()
+    {
+        TrackSpec.Apply(gauge, railHeadWidth, railHeight, sleeperLength, sleeperWidth, sleeperHeight, sleeperSpacing,
+                        ballastHalfTop, ballastHalfBottom, minCurveRadius);
+    }
 
     [Header("Welt")]
     [Tooltip("Die Voxel-Welt. Leer lassen = wird automatisch gesucht.")]
@@ -141,7 +190,10 @@ public class TrackManager : MonoBehaviour
     [Tooltip("Alle Wagen-Typen. Im Gleisbau-Modus wechselt man mit der Taste N erst durch die Loks, dann durch die Wagen.")]
     public WagonRecipe[] wagons =
     {
-        new WagonRecipe { id = "hopper", displayName = "Gueterwagen (Bodenklappe)", placeholder = WagonKind.Hopper }
+        new WagonRecipe { id = "hopper", displayName = "Gueterwagen (Bodenklappe)", placeholder = WagonKind.Hopper },
+        new WagonRecipe { id = "tender_coal", displayName = "Tender-Wagen (Kohle + Wasser)", placeholder = WagonKind.TenderCoal },
+        new WagonRecipe { id = "tender_diesel", displayName = "Tender-Wagen (Diesel)", placeholder = WagonKind.TenderDiesel },
+        new WagonRecipe { id = "tender_electric", displayName = "Tender-Wagen (Batterie)", placeholder = WagonKind.TenderElectric }
     };
 
     [Tooltip("Fahrzeuge kuppeln von selbst an, wenn sie langsam genug auf ein freies Ende auffahren.")]
@@ -192,6 +244,7 @@ public class TrackManager : MonoBehaviour
     void Awake()
     {
         Instance = this;
+        ApplyTrackSpec();
 
         if (world == null)
             world = FindObjectOfType<VoxelWorld>();
@@ -246,6 +299,8 @@ public class TrackManager : MonoBehaviour
     [Range(1f, 8f)] public float railMaxGradePercent = 6f;
     [Tooltip("Obergrenze fuer die Wegsuche (Zustaende). Mehr = findet auch verwinkelte Wege, braucht aber laenger.")]
     public int railSearchBudget = 9000;
+    [Tooltip("Wie viele Millisekunden pro Bild die Streckenplanung hoechstens rechnen darf. Kleiner = fluessiger, aber die Planung dauert laenger.")]
+    [Range(0.5f, 10f)] public float railSearchMsPerFrame = 2f;
     [Tooltip("Gleise, die weiter als so viele Meter vom Spieler weg sind, werden ausgeblendet (das Gelaende dort ist ja auch nicht geladen). 0 = nie ausblenden.")]
     public float railVisibleDistance = 180f;
 
@@ -2817,7 +2872,12 @@ public class TrackManager : MonoBehaviour
         else
             TrainPlaceholders.Engine(recipe.enginePlaceholder, engineParent);
 
-        if (recipe.tenderPrefab != null)
+        // Ohne eigenen Tender nutzt die Lok einen angekuppelten Tender-Wagen.
+        if (recipe.noBuiltInTender)
+        {
+            // nichts einsetzen
+        }
+        else if (recipe.tenderPrefab != null)
             Instantiate(recipe.tenderPrefab, tenderParent);
         else
             TrainPlaceholders.Tender(recipe.tenderPlaceholder, tenderParent);

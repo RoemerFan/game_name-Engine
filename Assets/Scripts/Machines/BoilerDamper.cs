@@ -33,6 +33,18 @@ public class BoilerDamper : MonoBehaviour, IInteractable, ISaveable
     // -1 = Automatik, sonst Index in Steps.
     private int stepIndex = -1;
 
+    // Fuer Platzhalter: Hebel und Stellungen per Code setzen (vor dem ersten Bild aufrufen).
+    public void Configure(Transform leverTransform, Vector3 autoEuler, Vector3 closedEuler, Vector3 fullEuler)
+    {
+        lever = leverTransform;
+        leverAutoEuler = autoEuler;
+        leverClosedEuler = closedEuler;
+        leverFullEuler = fullEuler;
+
+        if (lever != null)
+            lever.localRotation = TargetRotation();
+    }
+
     private void Awake()
     {
         if (boiler == null)

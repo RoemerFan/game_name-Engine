@@ -26,7 +26,8 @@ public abstract class TrainCar : MonoBehaviour
     public static readonly List<TrainCar> All = new List<TrainCar>();
 
     [Header("Fahrwerk")]
-    [Tooltip("Abstand zwischen Vorder- und Hinterachse (Meter).")]
+    [Tooltip("Abstand zwischen Vorder- und Hinterachse (Meter). Hat das Fahrzeug DREHGESTELLE (TrainBogie), ist das der " +
+             "Abstand zwischen den beiden Drehzapfen (Mitte vorderes Drehgestell bis Mitte hinteres).")]
     public float wheelBase = 2f;
     [Tooltip("Hoehe des Ursprungs ueber dem Gleisbett. 0,39 = Schienen-Oberkante.")]
     public float heightOffset = 0.39f;
@@ -35,6 +36,33 @@ public abstract class TrainCar : MonoBehaviour
     public float frontClearance = 1f;
     [Tooltip("Wie weit der Wagen ueber die HINTERachse hinausragt (die Test-Lok hat hinten den Tender).")]
     public float rearClearance = 2.5f;
+
+    [Header("Kupplung (Aussehen)")]
+    [Tooltip("Eigenes Kupplungs-Modell (Prefab). Es soll nach VORN (+Z) zeigen, der Ursprung ist der Punkt, an dem es " +
+             "am Fahrzeug sitzt. Leer = einfacher Platzhalter-Haken. Das Modell wird an beiden Enden benutzt " +
+             "(hinten automatisch um 180 Grad gedreht), ausser du setzt unten ein eigenes fuer hinten.")]
+    public GameObject couplerModel;
+
+    [Tooltip("Optional: anderes Modell fuer das HINTERE Ende. Leer = das vordere, um 180 Grad gedreht.")]
+    public GameObject couplerModelRear;
+
+    [Tooltip("Hoehe der Kupplung ueber dem Ursprung des Fahrzeugs (Meter). Der Ursprung liegt auf Schienen-Oberkante, " +
+             "kleine Werte = tief. Fliegt die Kupplung in der Luft, verkleinere den Wert.")]
+    public float couplerHeight = 0.3f;
+
+    [Tooltip("Seitlicher Versatz der Kupplung (Meter), meist 0.")]
+    public float couplerSideOffset = 0f;
+
+    [Tooltip("Wie weit die Kupplung vom Fahrzeugende nach innen sitzt (Meter). Kleiner = weiter aussen. " +
+             "Gilt fuer den Platzhalter und fuer eigene Modelle.")]
+    public float couplerInset = 0.15f;
+
+    [Tooltip("Groesse des Bereichs, auf den man zum Kuppeln zielt (Trigger).")]
+    public Vector3 couplerTriggerSize = new Vector3(0.7f, 0.5f, 0.7f);
+
+    [Tooltip("An: Die Collider des eigenen Modells bleiben erhalten. Aus (Standard): Sie werden entfernt, damit die Kupplung " +
+             "Spieler und Gegenstaende nicht blockiert.")]
+    public bool couplerKeepModelColliders = false;
 
     [Header("Mitfahrer")]
     [Tooltip("Bereich (Mitte relativ zum Wagen), in dem Spieler und Gegenstaende mitgenommen werden.")]
@@ -114,6 +142,15 @@ public abstract class TrainCar : MonoBehaviour
         body.isKinematic = true;
         body.useGravity = false;
         body.interpolation = RigidbodyInterpolation.Interpolate;
+
+        // Drehende Raeder: Fehlt das Skript im Prefab, wird es ergaenzt (es sucht die Raeder dann selbst
+        // anhand ihres Namens, siehe TrainWheels). Gibt es keine Raeder, tut es einfach nichts.
+        if (GetComponentInChildren<TrainWheels>(true) == null)
+            gameObject.AddComponent<TrainWheels>();
+
+        // Festhalten per Taste im Mitfahr-Bereich (siehe TrainRiderLock). Eigenes Prefab-Skript hat Vorrang.
+        if (GetComponent<TrainRiderLock>() == null)
+            gameObject.AddComponent<TrainRiderLock>();
     }
 
     protected virtual void OnEnable()
@@ -627,15 +664,36 @@ public abstract class TrainCar : MonoBehaviour
         {
             GameObject g = new GameObject(end == 0 ? "KupplungVorn" : "KupplungHinten");
             g.transform.SetParent(transform, false);
-            g.transform.localPosition = new Vector3(0f, 0.55f, end == 0 ? EndDist(0) - 0.15f : -(EndDist(1) - 0.15f));
+            g.transform.localPosition = new Vector3(couplerSideOffset, couplerHeight,
+                                                    end == 0 ? EndDist(0) - couplerInset : -(EndDist(1) - couplerInset));
 
             BoxCollider box = g.AddComponent<BoxCollider>();
             box.isTrigger = true;
-            box.size = new Vector3(0.7f, 0.5f, 0.7f);
+            box.size = couplerTriggerSize;
 
             CarCoupler coupler = g.AddComponent<CarCoupler>();
             coupler.car = this;
             coupler.end = end;
+
+            // Eigenes Modell (falls eingesetzt): an den Griff setzen, hinten um 180 Grad gedreht.
+            GameObject modelPrefab = end == 0 ? couplerModel : (couplerModelRear != null ? couplerModelRear : couplerModel);
+
+            if (modelPrefab != null)
+            {
+                GameObject model = Instantiate(modelPrefab, g.transform);
+                model.name = "KupplungModell";
+                model.transform.localPosition = Vector3.zero;
+                model.transform.localRotation = (end == 1 && couplerModelRear == null) ? Quaternion.Euler(0f, 180f, 0f)
+                                                                                      : Quaternion.identity;
+
+                if (!couplerKeepModelColliders)
+                {
+                    foreach (Collider c in model.GetComponentsInChildren<Collider>(true))
+                        Destroy(c);
+                }
+
+                continue;
+            }
 
             // Platzhalter: kleiner Kupplungshaken.
             GameObject hook = GameObject.CreatePrimitive(PrimitiveType.Cube);

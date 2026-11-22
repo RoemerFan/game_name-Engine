@@ -59,7 +59,7 @@ public class FurnaceInlet : MonoBehaviour
         if (!NetItems.CanAct(itemObject))
             return;
 
-        string metal = tag != null ? tag.metal : "";
+        string metal = tag != null ? tag.Packed : "";
 
         // Ofen voll (oder anderes Metall im Ofen): Der Gegenstand bleibt liegen.
         if (!furnace.CanAccept(kind, metal))

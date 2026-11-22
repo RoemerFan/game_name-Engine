@@ -21,6 +21,9 @@ public class MetalDef
     public float coalPerOre = 0.8f;
     [Tooltip("Farbe in der Anzeige.")]
     public Color color = new Color(0.55f, 0.55f, 0.58f);
+    [Tooltip("Standard-Zusammensetzung (Prozent), wenn ein Teil keine eigene hat, z. B. aelterer Spielstand. " +
+             "Format: Element:Prozent, durch Komma getrennt.")]
+    public string defaultComposition = "Fe:95.2,C:3.9,Mn:0.5,Si:0.4";
 }
 
 // Eine Legierungs-Regel: Metall A + Metall B ergibt "result" (Reihenfolge egal).

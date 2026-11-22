@@ -48,6 +48,15 @@ public class Locomotive : TrainCar
     public TrainEngine engine;
     public TrainTender tender;
 
+    [Header("Tender-Wagen")]
+    [Tooltip("An: Hat die Lok keinen eigenen Tender, benutzt sie einen angekuppelten Wagen mit TrainTender " +
+             "(passender Brennstoff: Kohle/Diesel/Strom).")]
+    public bool useCoupledTender = true;
+
+    [Tooltip("So viele Wagen hinter (oder vor) der Lok werden nach einem Tender-Wagen abgesucht. " +
+             "1 = nur der direkt angekuppelte Wagen.")]
+    [Range(1, 6)] public int maxCarsToTender = 2;
+
     [Header("Bedienung")]
     public KeyCode throttleUpKey = KeyCode.R;
     public KeyCode throttleDownKey = KeyCode.F;
@@ -96,6 +105,61 @@ public class Locomotive : TrainCar
         tender = GetComponentInChildren<TrainTender>();
     }
 
+    // Der Tender, den die Lok gerade benutzt: der eigene, sonst ein angekuppelter Tender-Wagen (oder null).
+    public TrainTender ActiveTender
+    {
+        get
+        {
+            if (tender != null)
+                return tender;
+
+            if (!useCoupledTender)
+                return null;
+
+            // Die Suche ist guenstig, wird aber nur alle halbe Sekunde wiederholt.
+            if (Time.time >= nextTenderSearch)
+            {
+                nextTenderSearch = Time.time + 0.5f;
+                coupledTender = FindCoupledTender();
+            }
+
+            return coupledTender;
+        }
+    }
+
+    private TrainTender coupledTender;
+    private float nextTenderSearch;
+
+    // Sucht nach vorn und hinten entlang der Kupplungen den naechsten Wagen mit passendem Tender.
+    // Vor einer anderen Lok wird abgebrochen (deren Tender gehoert ihr).
+    private TrainTender FindCoupledTender()
+    {
+        FuelType fuel = engine != null ? engine.Fuel : FuelType.Coal;
+
+        for (int side = 0; side < 2; side++)
+        {
+            TrainCar previous = this;
+            TrainCar current = side == 0 ? rearLink : frontLink;
+
+            for (int steps = 0; current != null && steps < maxCarsToTender; steps++)
+            {
+                if (current is Locomotive)
+                    break;
+
+                TrainTender t = current.GetComponentInChildren<TrainTender>(true);
+
+                if (t != null && t.fuelType == fuel)
+                    return t;
+
+                TrainCar next = current.frontLink != previous ? current.frontLink : current.rearLink;
+                previous = current;
+                current = next;
+            }
+        }
+
+        return null;
+    }
+
     // Verbraucht Brennstoff fuer diesen Schritt und gibt die verfuegbare Leistung (0..1) zurueck.
     // Ohne Antrieb: immer volle Leistung (zum Testen).
     protected virtual float UseFuel(float dt)
@@ -103,7 +167,7 @@ public class Locomotive : TrainCar
         if (engine == null)
             return 1f;
 
-        return engine.UseFuel(throttle, dt, tender);
+        return engine.UseFuel(throttle, dt, ActiveTender);
     }
 
     // ---------- Bedienung ----------
@@ -364,8 +428,10 @@ public class Locomotive : TrainCar
             text = Loc.T("train.mass", Mathf.RoundToInt(total), Mathf.RoundToInt(MassFactor * 100f)) + "\n" + text;
         }
 
-        if (tender != null)
-            text = tender.StatusText() + "\n" + text;
+        TrainTender shownTender = ActiveTender;
+
+        if (shownTender != null)
+            text = shownTender.StatusText() + "\n" + text;
 
         if (engine != null)
         {

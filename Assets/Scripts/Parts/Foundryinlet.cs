@@ -40,14 +40,14 @@ public class FoundryInlet : MonoBehaviour
             return;
 
         // Passt das Metall und ist noch Platz?
-        if (!foundry.CanAcceptSolid(tag.metal, mass))
+        if (!foundry.CanAcceptSolid(tag.Packed, mass))
             return;
 
         // Den Gegenstand entfernen (Wurzel des aufhebbaren Objekts) und das
         // Einschmelzen als Kommando ausfuehren, damit alle Spieler dasselbe sehen.
         CollectibleCoal pickup = other.GetComponentInParent<CollectibleCoal>();
         GameObject itemObject = pickup != null ? pickup.gameObject : tag.gameObject;
-        string metal = tag.metal;
+        string metal = tag.Packed;
 
         NetItems.Consume(itemObject);
         NetSync.AddSolid(foundry, metal, mass);

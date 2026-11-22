@@ -56,13 +56,22 @@ Shader "Custom/VoxelTerrain"
         }
 
         // Textur von drei Seiten auftragen und nach Flaechenrichtung mischen.
-        fixed3 Triplanar (sampler2D tex, float3 p, float3 blend)
+        // Sparsam: Projektionen mit sehr kleinem Anteil werden nicht gelesen (meist bleibt nur eine, bei flachem Boden
+        // die von oben). Das spart bis zu zwei Drittel der Textur-Zugriffe, ohne sichtbaren Unterschied.
+        // Die Ableitungen (dx, dy) werden VOR den Verzweigungen berechnet und mit tex2Dgrad benutzt, sonst gibt es in
+        // Verzweigungen Fehler bei der Textur-Filterung (Naehte, Flimmern).
+        fixed3 Triplanar (sampler2D tex, float3 p, float3 dx, float3 dy, float3 blend)
         {
-            fixed3 x = tex2D(tex, p.zy).rgb;
-            fixed3 y = tex2D(tex, p.xz).rgb;
-            fixed3 z = tex2D(tex, p.xy).rgb;
+            fixed3 c = fixed3(0, 0, 0);
 
-            return x * blend.x + y * blend.y + z * blend.z;
+            if (blend.x > 0.02) c += tex2Dgrad(tex, p.zy, dx.zy, dy.zy).rgb * blend.x;
+            if (blend.y > 0.02) c += tex2Dgrad(tex, p.xz, dx.xz, dy.xz).rgb * blend.y;
+            if (blend.z > 0.02) c += tex2Dgrad(tex, p.xy, dx.xy, dy.xy).rgb * blend.z;
+
+            // Die ausgelassenen Anteile gleichmaessig auf den Rest verteilen (Summe bleibt 1).
+            float used = (blend.x > 0.02 ? blend.x : 0) + (blend.y > 0.02 ? blend.y : 0) + (blend.z > 0.02 ? blend.z : 0);
+
+            return c / max(used, 0.0001);
         }
 
         void surf (Input IN, inout SurfaceOutputStandard o)
@@ -72,6 +81,8 @@ Shader "Custom/VoxelTerrain"
             blend /= (blend.x + blend.y + blend.z + 0.0001);
 
             float3 p = IN.worldPos / _TexScale;
+            float3 pdx = ddx(p);
+            float3 pdy = ddy(p);
 
             // Gewichte der fuenf Materialien; hoehere Schaerfe betont
             // das jeweils staerkste Material.
@@ -90,12 +101,18 @@ Shader "Custom/VoxelTerrain"
                 total += w[i];
             }
 
-            fixed3 albedo =
-                Triplanar(_GrassTex, p, blend) * (w[0] / total) +
-                Triplanar(_DirtTex,  p, blend) * (w[1] / total) +
-                Triplanar(_StoneTex, p, blend) * (w[2] / total) +
-                Triplanar(_CoalTex,  p, blend) * (w[3] / total) +
-                Triplanar(_IronTex,  p, blend) * (w[4] / total);
+            // Materialien mit sehr kleinem Anteil werden nicht gelesen. Meist liegen nur ein bis zwei Materialien vor,
+            // dann sind es 3 bis 6 statt 15 Textur-Zugriffe pro Pixel.
+            fixed3 albedo = fixed3(0, 0, 0);
+            float usedWeight = 0;
+
+            if (w[0] / total > 0.02) { albedo += Triplanar(_GrassTex, p, pdx, pdy, blend) * w[0]; usedWeight += w[0]; }
+            if (w[1] / total > 0.02) { albedo += Triplanar(_DirtTex,  p, pdx, pdy, blend) * w[1]; usedWeight += w[1]; }
+            if (w[2] / total > 0.02) { albedo += Triplanar(_StoneTex, p, pdx, pdy, blend) * w[2]; usedWeight += w[2]; }
+            if (w[3] / total > 0.02) { albedo += Triplanar(_CoalTex,  p, pdx, pdy, blend) * w[3]; usedWeight += w[3]; }
+            if (w[4] / total > 0.02) { albedo += Triplanar(_IronTex,  p, pdx, pdy, blend) * w[4]; usedWeight += w[4]; }
+
+            albedo /= max(usedWeight, 0.0001);
 
             o.Albedo = albedo;
             o.Metallic = 0;

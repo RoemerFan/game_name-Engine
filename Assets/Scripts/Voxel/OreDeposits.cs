@@ -67,6 +67,14 @@ public class DepositType
     [Tooltip("Wie ausgefranst der Rand ist (0 = glatt, 1 = sehr zerfetzt, mit Einschluessen).")]
     [Range(0f, 1f)] public float ragged = 0.35f;
 
+    [Header("Zusammensetzung des Erzes")]
+    [Tooltip("Durchschnittliche Zusammensetzung des Metalls im Erz (Prozent), z. B. 'Fe:96,Mn:1.5,Si:1,P:0.8,S:0.3,Cu:0.4'. " +
+             "Leer = Standard des Metalls. Kohlenstoff kommt erst im Hochofen dazu.")]
+    public string oreComposition = "";
+    [Tooltip("Wie stark jedes Vorkommen vom Durchschnitt abweicht (Prozentpunkte, Zufall pro Vorkommen, immer gleich zum Seed). " +
+             "0 = alle gleich. Das Eisen gleicht die Summe aus.")]
+    public float compositionSpread = 1.2f;
+
     [Header("Startvorkommen")]
     [Tooltip("Ein garantiertes Vorkommen dieser Art in dieser Entfernung (Meter) vom Startpunkt. 0 = keines. " +
              "Praktisch zum Testen, damit man nicht kilometerweit laufen muss.")]
@@ -158,6 +166,7 @@ public class DepositSettings
         list.Add(new DepositType
         {
             name = "Eisenlinse",
+            oreComposition = "Fe:96,Mn:1.5,Si:1,P:0.8,S:0.3,Cu:0.4",
             block = BlockType.Iron,
             onlyReplaceStone = true,
             cellMeters = 160f,
@@ -481,14 +490,22 @@ public class OreDeposits
 
     // Ein Dorf foerdert aus einem Vorkommen. Gibt zurueck, wie viel wirklich gefoerdert wurde (kleiner, wenn
     // fast nichts mehr da ist). totalM3 = Anfangsmenge (Deposit.volumeM3).
+    // Wie viel Kubikmeter kann ein Dorf hier noch foerdern? (Bis zur maximalen Grubentiefe, nicht mehr als noch da ist.)
+    public float Capacity(long id, float totalM3, float reachableM3)
+    {
+        float m;
+        villageMined.TryGetValue(id, out m);
+
+        return Mathf.Max(0f, Mathf.Min(reachableM3 - m, RemainingOf(id, totalM3)));
+    }
+
     public float Mine(long id, float totalM3, float reachableM3, float wantedM3)
     {
         float m;
         villageMined.TryGetValue(id, out m);
 
-        // Mehr als bis zur maximalen Grubentiefe gibt es nicht, und nicht mehr als noch da ist.
-        float capacity = Mathf.Min(reachableM3 - m, RemainingOf(id, totalM3));
-        float take = Mathf.Clamp(wantedM3, 0f, Mathf.Max(0f, capacity));
+        float capacity = Capacity(id, totalM3, reachableM3);
+        float take = Mathf.Clamp(wantedM3, 0f, capacity);
 
         if (take <= 0f)
             return 0f;
@@ -678,6 +695,61 @@ public class OreDeposits
         float dz = d.center.z - nz;
 
         return dx * dx + dz * dz <= d.boundHorizontal * d.boundHorizontal;
+    }
+
+    // Zusammensetzung des Erzes eines Vorkommens, als Text ("Fe:95.1,Mn:2.2 ..."). Immer gleich fuer dasselbe
+    // Vorkommen (Zufall aus Position und Seed). Jedes Vorkommen weicht ein wenig vom Durchschnitt der Art ab:
+    // Manche Eisenlinsen sind reiner, andere haben mehr Mangan oder Phosphor.
+    public string CompositionOf(Deposit d)
+    {
+        DepositType type = null;
+
+        if (settings != null && settings.types != null)
+        {
+            foreach (DepositType t in settings.types)
+            {
+                if (t != null && t.name == d.typeName)
+                {
+                    type = t;
+                    break;
+                }
+            }
+        }
+
+        float[] c = Composition.OrDefault(type != null ? type.oreComposition : "", "Iron");
+        float spread = type != null ? type.compositionSpread : 0f;
+
+        if (spread > 0f)
+        {
+            // Zufall nur aus dem Vorkommen (Mitte gerundet), nicht aus dem Aufrufer.
+            Rng r = new Rng(Hash(seed, Mathf.RoundToInt(d.center.x), Mathf.RoundToInt(d.center.z), 777));
+            int fe = Composition.IndexOf("Fe");
+
+            for (int i = 0; i < c.Length; i++)
+            {
+                if (i == fe || c[i] <= 0f)
+                    continue;
+
+                // Nebenbestandteile schwanken um bis zu +-spread (relativ zu ihrer Groesse begrenzt).
+                float delta = (r.Next() * 2f - 1f) * Mathf.Min(spread, c[i] * 1.5f);
+                c[i] = Mathf.Max(0f, c[i] + delta);
+            }
+
+            // Eisen ist der Rest.
+            float others = 0f;
+
+            for (int i = 0; i < c.Length; i++)
+            {
+                if (i != fe)
+                    others += c[i];
+            }
+
+            if (fe >= 0)
+                c[fe] = Mathf.Max(0f, 100f - others);
+        }
+
+        Composition.Normalize(c);
+        return Composition.Format(c);
     }
 
     // Vorkommen im Umkreis (Meter) um einen Punkt, nach Entfernung sortiert. block = Any, wenn egal.

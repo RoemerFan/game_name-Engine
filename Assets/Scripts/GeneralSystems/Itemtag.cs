@@ -15,7 +15,9 @@ public enum ItemKind
     Coal = 0,
     Ore = 1,    // Erz (welches Metall: siehe "metal")
     Ingot = 2,  // Barren / Platte aus Metall (Metall: siehe "metal")
-    Slag = 3    // Schlacke
+    Slag = 3,   // Schlacke
+    Sheet = 4,  // Blech (aus dem Walzwerk)
+    Rod = 5     // Stab (aus dem Walzwerk)
 }
 
 public class ItemTag : MonoBehaviour
@@ -29,6 +31,20 @@ public class ItemTag : MonoBehaviour
     [Tooltip("Bei Barren: Gewicht in Kilogramm (wird beim Einschmelzen zurueckgerechnet). " +
              "0 = unbekannt, dann zaehlt der Standardwert der Maschine.")]
     public float massKg = 0f;
+
+    [Tooltip("Zusammensetzung in Prozent, Format 'Fe:94.5,C:3.8,Mn:1.2' (siehe Composition.cs). Leer = Standard-Zusammensetzung " +
+             "des Metalls. Wird von Maschinen automatisch gesetzt.")]
+    public string comp = "";
+
+    // Metall UND Zusammensetzung als ein Text ("Iron#Fe:94.5,C:3.8"). So wandern beide gemeinsam durch alle
+    // Stellen, die bisher nur den Metallnamen weitergegeben haben (Netzwerk, Lager, Einwurf ...).
+    public string Packed { get { return Composition.Pack(metal, comp); } }
+
+    public void SetPacked(string packed)
+    {
+        metal = Composition.BaseOf(packed);
+        comp = Composition.CompOf(packed);
+    }
 
     // Art eines Gegenstands (auch wenn die Markierung an der Wurzel oder einem Kind sitzt).
     public static ItemKind KindOf(Component item)

@@ -43,7 +43,8 @@ public enum NetCommandType : byte
     CarFunction = 26,      // Funktion an einem Fahrzeug (0 = Bodenklappe umschalten)
     TrackShaft = 27,       // Entladeschacht in ein Gleis bauen
     TrackShaftRemove = 28, // Entladeschacht entfernen
-    HoseAction = 29        // Schlauch: nehmen, ablegen, anschliessen, abziehen
+    HoseAction = 29,       // Schlauch: nehmen, ablegen, anschliessen, abziehen
+    MineDeposit = 30       // Dorfmine foerdert aus einem Vorkommen (Grube und Rampe wachsen)
 }
 
 // Ein Kommando. Es werden immer alle Felder uebertragen (klein genug);
@@ -267,6 +268,23 @@ public class NetCommand
     public static NetCommand LocoCoal(int carId)
     {
         return new NetCommand { type = NetCommandType.LocoCoal, netId = carId };
+    }
+
+    // Dorfmine: id = Kennung des Vorkommens (aus dem Seed), center = seine Mitte (Welt), block = Erz (BlockType),
+    // volume = geforderte Kubikmeter, rampYaw = Richtung der Zufahrtsrampe (Grad, NaN = Standard).
+    // Die Kennung (long) wird in zwei Zahlen geteilt.
+    public static NetCommand MineDeposit(long id, Vector3 center, int block, float volume, float rampYaw)
+    {
+        return new NetCommand
+        {
+            type = NetCommandType.MineDeposit,
+            position = center,
+            idA = (int)(id & 0xFFFFFFFFL),
+            idB = (int)((id >> 32) & 0xFFFFFFFFL),
+            index = block,
+            amount = volume,
+            flatYaw = rampYaw
+        };
     }
 
     public static NetCommand LocoFuel(int carId, float liters)

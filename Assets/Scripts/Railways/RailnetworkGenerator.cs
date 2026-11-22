@@ -288,7 +288,7 @@ public class RailNetworkGenerator
                 }
 
                 // Wegsuche in kleinen Haeppchen, damit das Spiel nicht ruckelt.
-                while (search.Step(300) == PathSearch.Status.Running)
+                while (search.Step(300, tm.railSearchMsPerFrame) == PathSearch.Status.Running)
                     yield return null;
 
                 if (search.status != PathSearch.Status.Found)
@@ -685,8 +685,12 @@ public class RailNetworkGenerator
         // ---------- Suche ----------
 
         // Macht bis zu "count" Schritte der Suche.
-        public Status Step(int count)
+        // Rechnet hoechstens "count" Zustaende, hoert aber schon frueher auf, wenn "maxMs" Millisekunden
+        // verbraucht sind (so bleibt das Bild fluessig, auch wenn die Gelaendeabfragen teuer sind).
+        public Status Step(int count, float maxMs)
         {
+            System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
+
             if (status != Status.Running)
                 return status;
 
@@ -710,6 +714,9 @@ public class RailNetworkGenerator
                 }
 
                 Expand(index, s);
+
+                if (sw.Elapsed.TotalMilliseconds > maxMs)
+                    break;
             }
 
             return Status.Running;

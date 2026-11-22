@@ -87,8 +87,120 @@ public static class GameSettings
         }
     }
 
+    // ---------- FPS-Anzeige ----------
+
+    // 0 = aus, 1 = nur FPS, 2 = FPS und Bildzeit in Millisekunden.
+    public const int FpsOff = 0;
+    public const int FpsSimple = 1;
+    public const int FpsDetailed = 2;
+    public const int DefaultFpsMode = FpsSimple;
+
+    const string FpsModeKey = "Settings.FpsMode";
+
+    static int fpsMode = -1;
+
+    // Wie die FPS-Anzeige oben rechts aussieht (wird gespeichert).
+    public static int FpsMode
+    {
+        get
+        {
+            if (fpsMode < 0)
+                fpsMode = Mathf.Clamp(PlayerPrefs.GetInt(FpsModeKey, DefaultFpsMode), FpsOff, FpsDetailed);
+
+            return fpsMode;
+        }
+        set
+        {
+            value = Mathf.Clamp(value, FpsOff, FpsDetailed);
+
+            if (value == fpsMode)
+                return;
+
+            fpsMode = value;
+            PlayerPrefs.SetInt(FpsModeKey, value);
+
+            if (Changed != null)
+                Changed();
+        }
+    }
+
+    // ---------- Maximale Bildrate ----------
+
+    public const int MaxFpsVsync = -1;       // an die Bildschirmfrequenz gekoppelt (VSync)
+    public const int MaxFpsUnlimited = 0;    // keine Grenze
+    public const int MinFpsCap = 30;
+    public const int MaxFpsCap = 240;
+    public const int DefaultMaxFps = MaxFpsVsync;
+
+    const string MaxFpsKey = "Settings.MaxFps";
+
+    static int maxFps = int.MinValue;
+
+    // -1 = VSync, 0 = unbegrenzt, sonst die Obergrenze in FPS (30 bis 240). Wird gespeichert und sofort angewendet.
+    public static int MaxFps
+    {
+        get
+        {
+            if (maxFps == int.MinValue)
+                maxFps = ClampFps(PlayerPrefs.GetInt(MaxFpsKey, DefaultMaxFps));
+
+            return maxFps;
+        }
+        set
+        {
+            value = ClampFps(value);
+
+            if (value == maxFps)
+                return;
+
+            maxFps = value;
+            PlayerPrefs.SetInt(MaxFpsKey, value);
+            ApplyFrameRate();
+
+            if (Changed != null)
+                Changed();
+        }
+    }
+
+    static int ClampFps(int v)
+    {
+        if (v <= MaxFpsVsync)
+            return MaxFpsVsync;
+
+        if (v == MaxFpsUnlimited)
+            return MaxFpsUnlimited;
+
+        return Mathf.Clamp(v, MinFpsCap, MaxFpsCap);
+    }
+
+    // Ist VSync gerade wirklich aktiv? (Liest den tatsaechlichen Wert von Unity.)
+    public static bool VsyncActive
+    {
+        get { return QualitySettings.vSyncCount > 0; }
+    }
+
+    // Stellt Unity passend ein. Targetframerate wirkt nur, wenn VSync aus ist.
+    // Wird beim Spielstart (FpsCounter) und bei jeder Aenderung aufgerufen.
+    public static void ApplyFrameRate()
+    {
+        int v = MaxFps;
+
+        if (v == MaxFpsVsync)
+        {
+            QualitySettings.vSyncCount = 1;
+            Application.targetFrameRate = -1;
+        }
+        else
+        {
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = v == MaxFpsUnlimited ? -1 : v;
+        }
+    }
+
     public static void ResetAll()
     {
+        MaxFps = DefaultMaxFps;
+        FpsMode = DefaultFpsMode;
         TextScale = DefaultTextScale;
         Language = "de";
     }
@@ -170,6 +282,20 @@ public static class GameSettings
     }
 
     // Box oben links (z. B. Stromnetz-Anzeige).
+    // Box oben rechts (FPS-Anzeige).
+    // Beruecksichtigt den sicheren Bereich des Bildschirms (Notch, Fensterrand) und haelt etwas mehr Abstand
+    // nach oben, damit nichts abgeschnitten wird.
+    public static void DrawBoxTopRight(string text, float margin = 14f)
+    {
+        EnsureStyles();
+
+        Rect safe = Screen.safeArea;
+        float right = safe.xMax - margin;
+        float top = Screen.height - safe.yMax + margin;
+
+        DrawBox(text, leftBox, right, top, 1f, 0f);
+    }
+
     public static void DrawBoxTopLeft(string text, float margin = 10f)
     {
         EnsureStyles();

@@ -106,12 +106,14 @@ public class Foundry : MonoBehaviour, IMeltOwner, IPowerConsumer, ISaveable
 
     // ----- Zustand -----
     private string metal = "";          // Metall im Tiegel (ID aus der MetalRegistry)
+    private float[] comp;               // Zusammensetzung der Schmelze im Tiegel (Prozent, siehe Composition.cs)
     private float kg;                   // Inhalt des Tiegels
     private float temp;                 // Temperatur der Schmelze
 
     private float[] moldFill;           // Metall in der Form (kg)
     private float[] moldTimer;          // Rest-Abkuehlzeit, kleiner 0 = nicht am Abkuehlen
     private string[] moldMetal;
+    private float[][] moldComp;         // Zusammensetzung des Metalls in jeder Form
     private Transform[] moldItem;       // fertige Platte, die noch in der Form liegt
     private float[] moldSearchUntil;    // Mitspieler: bis dahin wird auf die Platte vom Host gewartet
     private Transform[] fillObjects;    // Fuellstandsanzeige pro Form
@@ -179,6 +181,7 @@ public class Foundry : MonoBehaviour, IMeltOwner, IPowerConsumer, ISaveable
         moldFill = new float[count];
         moldTimer = new float[count];
         moldMetal = new string[count];
+        moldComp = new float[count][];
         moldItem = new Transform[count];
         moldSearchUntil = new float[count];
 
@@ -292,8 +295,11 @@ public class Foundry : MonoBehaviour, IMeltOwner, IPowerConsumer, ISaveable
     // ---------- Metall aufnehmen ----------
 
     // Mischt "add" kg mit der Temperatur "addTemp" in den Tiegel.
-    private void Mix(string addMetal, float add, float addTemp)
+    // "addPacked" ist Metall und Zusammensetzung ("Iron#Fe:95,C:4"), siehe Composition.Pack.
+    private void Mix(string addPacked, float add, float addTemp)
     {
+        string addMetal = Composition.BaseOf(addPacked);
+        float[] addComp = Composition.OrDefault(Composition.CompOf(addPacked), addMetal);
         string result;
 
         if (!HasContent)
@@ -305,12 +311,18 @@ public class Foundry : MonoBehaviour, IMeltOwner, IPowerConsumer, ISaveable
         float oldMass = Mathf.Max(kg, 5f);
 
         temp = (temp * oldMass + addTemp * add) / (oldMass + add);
+
+        // Zusammensetzung nach Gewicht mischen (leerer Tiegel: die neue uebernehmen).
+        Composition.MixInto(ref comp, HasContent ? kg : 0f, addComp, add);
+
         kg += add;
         metal = result;
     }
 
-    private bool CanTake(string addMetal, float add)
+    private bool CanTake(string addPacked, float add)
     {
+        string addMetal = Composition.BaseOf(addPacked);
+
         if (string.IsNullOrEmpty(addMetal) || !Metals.IsKnown(addMetal))
             return false;
 
@@ -418,6 +430,9 @@ public class Foundry : MonoBehaviour, IMeltOwner, IPowerConsumer, ISaveable
         if (amount <= 0f)
             return;
 
+        // Zusammensetzung der Form: Mischung aus dem, was schon drin ist, und dem Neuen.
+        Composition.MixInto(ref moldComp[i], moldFill[i], comp ?? Composition.OrDefault("", metal), amount);
+
         moldFill[i] += amount;
         moldMetal[i] = metal;
         kg -= amount;
@@ -432,6 +447,7 @@ public class Foundry : MonoBehaviour, IMeltOwner, IPowerConsumer, ISaveable
         {
             kg = 0f;
             metal = "";
+            comp = null;
         }
     }
 
@@ -459,6 +475,7 @@ public class Foundry : MonoBehaviour, IMeltOwner, IPowerConsumer, ISaveable
                     moldItem[i] = SpawnIngot(i);
                     moldTimer[i] = -1f;
                     moldFill[i] = 0f;
+                    moldComp[i] = null;
                 }
             }
 
@@ -510,7 +527,7 @@ public class Foundry : MonoBehaviour, IMeltOwner, IPowerConsumer, ISaveable
         // eingeschmolzen werden). Mitspieler bekommen die Platte von ihm.
         GameObject item = NetItems.Spawn(
             prefab, point.position + Vector3.up * 0.03f, point.rotation,
-            Vector3.zero, ItemKind.Ingot, moldMetal[i], moldFill[i], true);
+            Vector3.zero, ItemKind.Ingot, Composition.Pack(moldMetal[i], moldComp[i]), moldFill[i], true);
 
         if (item != null)
             return item.transform;
@@ -668,6 +685,13 @@ public class Foundry : MonoBehaviour, IMeltOwner, IPowerConsumer, ISaveable
             temp.ToString("F0"),
             UsedMolds(), MoldCount);
 
+        // Zusammensetzung der Schmelze (z. B. "Stahl" und die groessten Anteile).
+        if (HasContent && comp != null)
+        {
+            string cls = Composition.ClassName(comp);
+            text += "\n" + (cls.Length > 0 ? cls + ": " : "") + Composition.DescribeShort(comp);
+        }
+
         GameSettings.DrawBoxAbove(screen, text);
     }
 
@@ -678,12 +702,14 @@ public class Foundry : MonoBehaviour, IMeltOwner, IPowerConsumer, ISaveable
         bag.SetFloat("kg", kg);
         bag.SetFloat("temp", temp);
         bag.SetString("metal", metal);
+        bag.SetString("comp", Composition.Format(comp));
 
         for (int i = 0; i < MoldCount; i++)
         {
             bag.SetFloat("fill" + i, moldFill[i]);
             bag.SetFloat("timer" + i, moldTimer[i]);
             bag.SetString("mmetal" + i, moldMetal[i] ?? "");
+            bag.SetString("mcomp" + i, Composition.Format(moldComp[i]));
         }
     }
 
@@ -693,6 +719,7 @@ public class Foundry : MonoBehaviour, IMeltOwner, IPowerConsumer, ISaveable
 
         temp = Mathf.Max(ambientC, bag.GetFloat("temp", temp));
         metal = bag.GetString("metal", metal);
+        comp = Composition.Parse(bag.GetString("comp", ""));
 
         // Im Mehrspieler schickt der Host regelmaessig seinen Stand. Platten erzeugt jeder
         // Spieler bei sich selbst. Damit der verspaetete Stand nicht noch einmal
@@ -712,6 +739,7 @@ public class Foundry : MonoBehaviour, IMeltOwner, IPowerConsumer, ISaveable
             moldFill[i] = Mathf.Max(0f, bag.GetFloat("fill" + i, 0f));
             moldTimer[i] = bag.GetFloat("timer" + i, -1f);
             moldMetal[i] = bag.GetString("mmetal" + i, "");
+            moldComp[i] = Composition.Parse(bag.GetString("mcomp" + i, ""));
             moldItem[i] = null;
         }
 

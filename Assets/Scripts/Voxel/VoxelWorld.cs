@@ -96,6 +96,9 @@ public class VoxelWorld : MonoBehaviour
     [Tooltip("1 = sehr weiche Materialuebergaenge, hoeher = schaerfer.")]
     [Range(1f, 6f)]
     public float blendSharpness = 1.8f;
+    [Tooltip("An: Das Gelaende wirft Schatten (Huegel beschatten Haeuser und Boden). Aus: deutlich schneller, weil die " +
+             "vielen Gelaende-Stuecke nicht noch einmal fuer die Schatten gezeichnet werden. Gelaende empfaengt Schatten weiter.")]
+    public bool terrainCastsShadows = true;
 
     [Header("Spieler")]
     [Tooltip("Der Spieler wird erst nach der Erzeugung aktiviert und auf die Oberflaeche gesetzt.")]
@@ -156,6 +159,7 @@ public class VoxelWorld : MonoBehaviour
         public byte[] m;         // Material, gleicher Index
         public Chunk[] chunks;   // null = noch kein Mesh
         public bool meshed;
+        public int meshProgress; // Wie viele Chunks der Spalte schon ein Mesh haben (Meshen laeuft ueber mehrere Bilder)
     }
 
     // Eine Gitterzelle, die die Oberflaeche schneidet.
@@ -177,6 +181,7 @@ public class VoxelWorld : MonoBehaviour
     const byte OpRamp = 5;       // Rampe in die Grube: c = Mitte (x, z), c.y = Abstand vom Rampenanfang zur Mitte, half = (Reichweite von der Mitte, halbe Breite), yaw = Richtung, p0 = Hoehe am Anfang, p1 = Boeschung, p2 = Steigung
     const byte OpPit = 4;        // Tagebau-Grube:  c, half, yaw (Ellipse), p0 = Abbauhoehe (lokales Y), p1 = Boeschungsbreite
     const byte OpBackfill = 3;   // Boeschung:       c, half, yaw, p0 = Niveau, p1 = Reichweite, p2 = Steigung
+    const byte OpPath = 6;       // Pfad-Stueck (nur Generator, wird nicht gespeichert): c = Mitte, half = (halbe Laenge, halbe Breite), yaw (lokale X-Achse = Pfadrichtung), p0 = Rillentiefe, p1 = weicher Rand
 
     struct Op
     {
@@ -287,6 +292,18 @@ public class VoxelWorld : MonoBehaviour
         return found;
     }
 
+    // Zusammensetzung des Erzes im naechsten Vorkommen dieser Art (Text "Fe:96,Mn:1.5 ..."), gesucht im Umkreis
+    // (Meter) um eine Weltposition. Leer, wenn dort keines liegt (dann gilt die Standard-Zusammensetzung).
+    public string OreCompositionAt(Vector3 worldPosition, float radius, BlockType block)
+    {
+        if (ore == null)
+            return "";
+
+        Vector3 l = worldPosition - transform.position;
+        List<Deposit> found = ore.Query(l.x, l.z, radius, block);
+        return found.Count > 0 ? ore.CompositionOf(found[0]) : "";
+    }
+
     // ---------- Tagebau (Abbau durch Doerfer) ----------
 
     // Letzte Abbauhoehe, fuer die die Grube ins Gelaende geschnitten wurde (pro Vorkommen).
@@ -301,18 +318,46 @@ public class VoxelWorld : MonoBehaviour
         if (ore == null || !IsReady)
             return 0f;
 
-        float taken = ore.Mine(deposit.id, deposit.volumeM3, deposit.reachableM3, volumeM3);
+        // Wie viel geht noch? (Alle Rechner kommen auf dieselbe Zahl, weil der Zustand gleich ist.)
+        float taken = Mathf.Clamp(volumeM3, 0f, ore.Capacity(deposit.id, deposit.volumeM3, deposit.reachableM3));
 
         if (taken <= 0f)
             return 0f;
 
-        // Das Vorkommen mit dem neuen Abbaustand holen (Gelaende-Koordinaten).
+        // Mehrspieler: Nur der Host foerdert wirklich. Mitspieler rechnen mit derselben Menge, aendern aber
+        // nichts selbst; die Grube kommt als Kommando vom Host (siehe ApplyMine).
+        if (NetSync.IsClient)
+            return taken;
+
+        // Im Einzelspiel sofort, als Host fuer alle.
+        NetSync.Submit(NetCommand.MineDeposit(deposit.id, deposit.center, (int)deposit.block, taken, rampYawDeg));
+
+        return taken;
+    }
+
+    // Wird auf ALLEN Rechnern ausgefuehrt (Kommando MineDeposit): zieht die Menge vom Vorkommen ab und schneidet
+    // bei Bedarf eine neue Stufe der Grube samt Rampe. centerWorld = Mitte des Vorkommens (Weltkoordinaten).
+    public void ApplyMine(long id, Vector3 centerWorld, BlockType block, float volumeM3, float rampYawDeg)
+    {
+        if (ore == null || !IsReady)
+            return;
+
+        // Das Vorkommen (Anfangsmenge, erreichbare Menge) aus dem Seed holen.
         Vector3 o = transform.position;
-        List<Deposit> found = ore.Query(deposit.center.x - o.x, deposit.center.z - o.z, 2f, deposit.block);
-        int index = found.FindIndex(q => q.id == deposit.id);
+        List<Deposit> before = ore.Query(centerWorld.x - o.x, centerWorld.z - o.z, 2f, block);
+        int b = before.FindIndex(q => q.id == id);
+
+        if (b < 0)
+            return;
+
+        ore.Mine(id, before[b].volumeM3, before[b].reachableM3, volumeM3);
+
+        // Mit dem neuen Abbaustand erneut holen (Gelaende-Koordinaten).
+        List<Deposit> found = ore.Query(centerWorld.x - o.x, centerWorld.z - o.z, 2f, block);
+        int index = found.FindIndex(q => q.id == id);
 
         if (index < 0)
-            return taken;
+            return;
 
         Deposit cur = found[index];
 
@@ -327,8 +372,6 @@ public class VoxelWorld : MonoBehaviour
             lastPitCut[cur.id] = cur.cutY;
             CarvePit(cur, rampYawDeg);
         }
-
-        return taken;
     }
 
     // Schneidet die Grube fuer den aktuellen Abbaustand ins Gelaende (Deposit in Gelaende-Koordinaten).
@@ -1095,7 +1138,9 @@ public class VoxelWorld : MonoBehaviour
             }
             else if (col != null && !col.meshed && NeighborsLoaded(col))
             {
-                MeshColumn(col);
+                // Nicht fertig? Dann beim naechsten Bild an derselben Stelle weitermachen.
+                if (!MeshColumn(col, sw, budgetMs))
+                    queueIndex--;
             }
 
             if (sw.ElapsedMilliseconds > budgetMs)
@@ -1165,12 +1210,18 @@ public class VoxelWorld : MonoBehaviour
         }
     }
 
-    void MeshColumn(Column col)
+    // Meshed eine Spalte Chunk fuer Chunk. Ist die Zeit (budgetMs) aufgebraucht, hoert es auf und
+    // macht beim naechsten Aufruf weiter. Rueckgabe: true = Spalte fertig.
+    // So gibt es keinen grossen Ruckler mehr, wenn eine ganze Spalte auf einmal gemeshed wuerde.
+    bool MeshColumn(Column col, System.Diagnostics.Stopwatch sw, float budgetMs)
     {
-        col.chunks = new Chunk[chunksY];
+        if (col.chunks == null)
+            col.chunks = new Chunk[chunksY];
 
-        for (int cy = 0; cy < chunksY; cy++)
+        while (col.meshProgress < chunksY)
         {
+            int cy = col.meshProgress;
+
             Chunk c = new Chunk();
             c.column = col;
             c.cx = col.cx;
@@ -1179,9 +1230,14 @@ public class VoxelWorld : MonoBehaviour
 
             col.chunks[cy] = c;
             RebuildChunk(c);
+            col.meshProgress++;
+
+            if (col.meshProgress < chunksY && sw != null && sw.Elapsed.TotalMilliseconds > budgetMs)
+                return false;
         }
 
         col.meshed = true;
+        return true;
     }
 
     // Entfernt Meshes und Collider einer Spalte (die Daten bleiben).
@@ -1206,6 +1262,7 @@ public class VoxelWorld : MonoBehaviour
 
         col.chunks = null;
         col.meshed = false;
+        col.meshProgress = 0;
     }
 
     // Wirft eine Spalte komplett aus dem Speicher. Spaeter wird sie neu erzeugt.
@@ -1588,6 +1645,34 @@ public class VoxelWorld : MonoBehaviour
         AddGeneratorOp(op);
     }
 
+    // Ein Pfad-Stueck von a nach b (Weltkoordinaten), wie ein Trampelpfad IM Boden: Die Grasschicht wird zu Erde und
+    // die Oberflaeche sinkt ein wenig ein (keine aufgesetzte Platte). Gehoert zur Weltgenerierung: wird nicht
+    // gespeichert, beim Laden einer Spalte automatisch angewendet und passt sich dem Gelaende an.
+    //   width  = Breite des Pfads in Metern (ohne weichen Rand)
+    //   groove = wie tief der Pfad einsinkt (Meter)
+    //   soft   = Breite des weichen Uebergangs am Rand (Meter)
+    public void AddGeneratorPath(Vector3 aWorld, Vector3 bWorld, float width, float groove, float soft)
+    {
+        Vector3 d = bWorld - aWorld;
+        d.y = 0f;
+        float len = d.magnitude;
+
+        if (len < 0.1f)
+            return;
+
+        d /= len;
+
+        Op op = new Op();
+        op.type = OpPath;
+        op.c = (aWorld + bWorld) * 0.5f - transform.position;
+        op.half = new Vector2(len * 0.5f, Mathf.Max(0.1f, width * 0.5f));
+        op.yaw = Mathf.Atan2(-d.z, d.x) * Mathf.Rad2Deg;   // lokale X-Achse zeigt in Pfadrichtung
+        op.p0 = Mathf.Max(0f, groove);
+        op.p1 = Mathf.Max(0.05f, soft);
+
+        AddGeneratorOp(op);
+    }
+
     void AddGeneratorOp(Op op)
     {
         genOps.Add(op);
@@ -1795,9 +1880,110 @@ public class VoxelWorld : MonoBehaviour
             case OpRamp:
                 ApplyRamp(op, only, ref box, x0, x1, z0, z1, ref complete);
                 break;
+
+            case OpPath:
+                ApplyPath(op, only, ref box, x0, x1, z0, z1, ref complete);
+                break;
         }
 
         return complete;
+    }
+
+    // Pfad: Auf der Spur wird die oberste Gras-Schicht zu Erde, und die Oberflaeche sinkt ein kleines Stueck ein.
+    // Am Rand geht beides weich zurueck. Erz, Stein und Kohle bleiben unveraendert, nur Gras wird Erde.
+    void ApplyPath(Op op, Column only, ref PointBox box,
+                   int x0, int x1, int z0, int z1, ref bool complete)
+    {
+        Quaternion inverse = Quaternion.Euler(0f, -op.yaw, 0f);
+
+        Vector3 c = op.c;
+        float halfLen = op.half.x;
+        float halfWidth = op.half.y;
+        float groove = op.p0;
+        float soft = Mathf.Max(op.p1, 0.05f);
+
+        // So tief unter der Oberflaeche (Meter) wirkt die Rille (nimmt nach unten ab).
+        const float GrooveDepth = 1.5f;
+
+        for (int z = z0; z <= z1; z++)
+        {
+            for (int x = x0; x <= x1; x++)
+            {
+                Column col = OpColumn(x, z, only, ref complete);
+
+                if (col == null)
+                    continue;
+
+                Vector3 off = inverse * new Vector3(x * cellSize - c.x, 0f, z * cellSize - c.z);
+
+                float along = Mathf.Max(0f, Mathf.Abs(off.x) - halfLen);
+                float lateral = Mathf.Max(0f, Mathf.Abs(off.z) - halfWidth);
+                float dist = Mathf.Sqrt(along * along + lateral * lateral);
+                float t = 1f - Mathf.SmoothStep(0f, 1f, dist / soft);
+
+                if (t <= 0.001f)
+                    continue;
+
+                int b = ((z & Mask) * PY) * ChunkCells + (x & Mask);
+
+                // Oberflaeche dieser Spalte: der oberste feste Punkt plus seine Dichte (Abstand zur Oberflaeche).
+                int top = -1;
+
+                for (int y = PY - 1; y >= 2; y--)
+                {
+                    if (col.d[b + y * ChunkCells] > 0f)
+                    {
+                        top = y;
+                        break;
+                    }
+                }
+
+                if (top < 0)
+                    continue;
+
+                float surface = top * cellSize + col.d[b + top * ChunkCells];
+                int yLow = Mathf.Max(2, Mathf.FloorToInt((surface - GrooveDepth) / cellSize));
+
+                for (int y = top; y >= yLow; y--)
+                {
+                    int index = b + y * ChunkCells;
+                    float old = col.d[index];
+
+                    if (old <= 0f)
+                        continue;
+
+                    float depth = surface - y * cellSize;
+                    bool changed = false;
+
+                    // Material: Gras wird Erde (nur im Kern der Spur).
+                    if (t >= 0.5f && depth < grassDepthMeters + cellSize && col.m[index] == (byte)BlockType.Grass)
+                    {
+                        col.m[index] = (byte)BlockType.Dirt;
+                        changed = true;
+                    }
+
+                    // Rille: Dichte senken, nach unten schwaecher.
+                    if (groove > 0f)
+                    {
+                        float k = Mathf.Clamp01(1f - depth / GrooveDepth);
+                        float now = old - groove * t * k;
+
+                        if (!Mathf.Approximately(now, old))
+                        {
+                            col.d[index] = now;
+
+                            if (now <= 0f)
+                                col.m[index] = 0;
+
+                            changed = true;
+                        }
+                    }
+
+                    if (changed)
+                        box.Add(x, y, z);
+                }
+            }
+        }
     }
 
     // Tagebau-Grube: Alles oberhalb der Abbauhoehe wird innerhalb der Ellipse abgetragen, am Rand weich als
@@ -2760,6 +2946,8 @@ public class VoxelWorld : MonoBehaviour
 
         MeshRenderer mr = go.AddComponent<MeshRenderer>();
         mr.sharedMaterial = terrainMaterial;
+        mr.shadowCastingMode = terrainCastsShadows ? UnityEngine.Rendering.ShadowCastingMode.On
+                                                   : UnityEngine.Rendering.ShadowCastingMode.Off;
 
         c.collider = go.AddComponent<MeshCollider>();
 

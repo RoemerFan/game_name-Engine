@@ -9,6 +9,14 @@ using UnityEngine;
 //    Electric - Batterie (kWh).
 //  Der Tender liegt als eigenes Prefab im Lok-Typ (TrackManager > Locomotives > Tender Prefab).
 // =====================================================================
+// Wann speist der Wassertank des Tenders den Kessel von selbst?
+public enum TenderFeedMode
+{
+    NpcOnly,   // nur bei NPC-Zuegen (Zuege mit IAutoServiced); beim Spieler ist der Tank ein ganz normaler Wassertank
+    Always,    // immer (wie in frueheren Versionen)
+    Never      // nie
+}
+
 public class TrainTender : MonoBehaviour, ISaveable, IPortOwner
 {
     public FuelType fuelType = FuelType.Coal;
@@ -30,6 +38,11 @@ public class TrainTender : MonoBehaviour, ISaveable, IPortOwner
     [Tooltip("Wasser im Tank beim Aufstellen.")]
     public float waterStart = 150f;
 
+    [Tooltip("Wann der Tender den Kessel von selbst nachspeist. NpcOnly (Standard): nur bei NPC-Zuegen. Bei deinem " +
+             "Zug ist der Tank ein normaler Wassertank: Wasser kommt ueber den Einfuell-Port hinein und ueber den " +
+             "Auslass-Port (Leitung/Schlauch) wieder heraus; der Kessel wird ueber SEINEN Wasser-Port gefuellt.")]
+    public TenderFeedMode feedMode = TenderFeedMode.NpcOnly;
+
     [Tooltip("So viel Wasser (pro Sekunde) pumpt der Tender in den Kessel, solange der Kessel nicht voll ist.")]
     public float feedPerSecond = 3f;
 
@@ -43,11 +56,20 @@ public class TrainTender : MonoBehaviour, ISaveable, IPortOwner
              "Port (Wasser, Eingang) enthalten, sonst wird am Wassertank-Socket einer angelegt.")]
     public GameObject waterTankPrefab;
 
+    [Header("Gewicht")]
+    [Tooltip("Gewicht des leeren Tenders (Tonnen). Bei einem Tender-WAGEN zaehlt nur der Inhalt zusaetzlich zum " +
+             "Wagengewicht (Wagon > Empty Mass Tons).")]
+    public float emptyMassTons = 4f;
+
     [Tooltip("Hier sitzt der Wassertank (leeres Objekt am Tender; leer = Platzhalter-Lage oben auf dem Tender).")]
     public Transform waterTankSocket;
 
     [Tooltip("Der Einfuellstutzen: Port (Wasser, Eingang). Leer = wird automatisch gefunden oder angelegt.")]
     public Port waterPort;
+
+    [Tooltip("Der Auslass des Tanks: Port (Wasser, Ausgang), zum Beispiel fuer eine Leitung zum Kessel oder einen " +
+             "Schlauch. Leer = wird automatisch gefunden oder angelegt.")]
+    public Port waterOutPort;
 
     private float amount;
     private float water;
@@ -97,7 +119,7 @@ public class TrainTender : MonoBehaviour, ISaveable, IPortOwner
     {
         get
         {
-            float t = 4f;   // leerer Tender
+            float t = emptyMassTons;   // leerer Tender
 
             if (fuelType == FuelType.Coal)
                 t += Amount * 0.02f;
@@ -108,6 +130,13 @@ public class TrainTender : MonoBehaviour, ISaveable, IPortOwner
 
             return t + water * tonsPerWaterUnit;
         }
+    }
+
+    // Nur das Gewicht der Vorraete (Kohle/Diesel/Batterie + Wasser), ohne den leeren Tender.
+    // Ein Tender-Wagen rechnet damit, weil sein Leergewicht schon im Wagen steckt.
+    public float SuppliesMassTons
+    {
+        get { return Mathf.Max(0f, MassTons - emptyMassTons); }
     }
 
     // Fuellt Wasser nach (Pumpe, Schlauch). Gibt zurueck, wie viel hineinpasste.
@@ -126,12 +155,56 @@ public class TrainTender : MonoBehaviour, ISaveable, IPortOwner
 
         tankBuilt = true;
 
-        // Hat der Tender schon einen Wasser-Port (selbst gebautes Modell), ist nichts zu tun.
+        BuildTank();
+        EnsureOutlet();
+    }
+
+    // Auslass-Port des Tanks: vorhandenen suchen, sonst am Tank anlegen (gegenueber dem Einfuellstutzen).
+    private void EnsureOutlet()
+    {
+        if (waterOutPort == null)
+        {
+            foreach (Port p in GetComponentsInChildren<Port>(true))
+            {
+                if (p.RawMedium == PortMedium.Water && p.Direction == PortDirection.Output)
+                {
+                    waterOutPort = p;
+                    break;
+                }
+            }
+        }
+
+        if (waterOutPort != null)
+            return;
+
+        Transform parent = waterTankSocket != null ? waterTankSocket : transform;
+        Vector3 center = waterTankSocket != null ? Vector3.zero : new Vector3(0f, 1.55f, -2.7f);
+
+        // Kleiner Stutzen als Optik (nur beim Platzhalter-Tank).
+        if (waterTankSocket == null && waterTankPrefab == null)
+        {
+            GameObject spout = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            spout.name = "Auslassstutzen";
+            spout.transform.SetParent(parent, false);
+            spout.transform.localPosition = center + new Vector3(-0.5f, 0f, 0f);
+            spout.transform.localEulerAngles = new Vector3(0f, 0f, 90f);
+            spout.transform.localScale = new Vector3(0.14f, 0.08f, 0.14f);
+            spout.GetComponent<Renderer>().sharedMaterial = TrackManager.MakeMaterial(new Color(0.45f, 0.45f, 0.5f), 0.4f);
+            Destroy(spout.GetComponent<Collider>());
+        }
+
+        waterOutPort = CreatePort(parent, center + new Vector3(-0.58f, 0f, 0f), Quaternion.LookRotation(Vector3.left), PortDirection.Output);
+    }
+
+    // Der eigentliche Tank: eigenes Prefab oder Platzhalter, dazu der Einfuell-Port.
+    private void BuildTank()
+    {
+        // Hat der Tender schon einen Einfuell-Port (selbst gebautes Modell), ist nichts zu tun.
         if (waterPort == null)
         {
             foreach (Port p in GetComponentsInChildren<Port>(true))
             {
-                if (p.RawMedium == PortMedium.Water)
+                if (p.RawMedium == PortMedium.Water && p.Direction != PortDirection.Output)
                 {
                     waterPort = p;
                     break;
@@ -152,7 +225,7 @@ public class TrainTender : MonoBehaviour, ISaveable, IPortOwner
 
             foreach (Port p in model.GetComponentsInChildren<Port>(true))
             {
-                if (p.RawMedium == PortMedium.Water)
+                if (p.RawMedium == PortMedium.Water && p.Direction != PortDirection.Output)
                 {
                     waterPort = p;
                     break;
@@ -192,9 +265,9 @@ public class TrainTender : MonoBehaviour, ISaveable, IPortOwner
         waterPort = CreatePort(t, center + new Vector3(0.58f, 0f, 0f), Quaternion.LookRotation(Vector3.right));
     }
 
-    private Port CreatePort(Transform parent, Vector3 localPos, Quaternion localRot)
+    private Port CreatePort(Transform parent, Vector3 localPos, Quaternion localRot, PortDirection direction = PortDirection.Input)
     {
-        GameObject go = new GameObject("WasserPort");
+        GameObject go = new GameObject(direction == PortDirection.Output ? "WasserAuslassPort" : "WasserPort");
         go.transform.SetParent(parent, false);
         go.transform.localPosition = localPos;
         go.transform.localRotation = localRot;
@@ -204,7 +277,7 @@ public class TrainTender : MonoBehaviour, ISaveable, IPortOwner
         col.radius = 0.22f;
 
         Port port = go.AddComponent<Port>();
-        port.Configure(PortMedium.Water, PortDirection.Input, 5f);
+        port.Configure(PortMedium.Water, direction, 5f);
         return port;
     }
 
@@ -214,16 +287,10 @@ public class TrainTender : MonoBehaviour, ISaveable, IPortOwner
         if (waterCapacity <= 0f || water <= 0f || NetSync.IsClient)
             return;
 
-        if (boiler == null)
-        {
-            Locomotive loco = GetComponentInParent<Locomotive>();
+        FindBoiler();
 
-            if (loco != null)
-                boiler = loco.GetComponentInChildren<Boiler>();
-
-            if (boiler == null)
-                return;
-        }
+        if (boiler == null || !FeedAllowed())
+            return;
 
         if (boiler.WaterLevel01 >= feedBelowFraction)
             return;
@@ -232,20 +299,114 @@ public class TrainTender : MonoBehaviour, ISaveable, IPortOwner
         water -= boiler.AddWater(wanted);
     }
 
+    // Welcher Kessel wird von diesem Tender gespeist? Eingebauter Tender: der Kessel der eigenen Lok.
+    // Tender-WAGEN: der Kessel der Lok, die diesen Wagen als ihren Tender benutzt (kann sich beim Ab-/Ankuppeln aendern,
+    // deshalb wird alle halbe Sekunde neu gesucht).
+    private static readonly System.Collections.Generic.List<TrainCar> consistBuf = new System.Collections.Generic.List<TrainCar>();
+    private float nextBoilerSearch;
+
+    private Locomotive feedLoco;
+    private bool ownSearched;
+    private bool ownLoco;
+
+    // Darf der Tender den Kessel gerade von selbst speisen? Nur bei NPC-Zuegen (Zuege mit IAutoServiced), ausser im
+    // Modus "Always"/"Never".
+    private bool FeedAllowed()
+    {
+        if (feedMode == TenderFeedMode.Never)
+            return false;
+
+        if (feedMode == TenderFeedMode.Always)
+            return true;
+
+        return feedLoco != null && feedLoco.GetComponentInParent<IAutoServiced>() != null;
+    }
+
+    private void FindBoiler()
+    {
+        // Eingebauter Tender: gehoert zur eigenen Lok (einmal suchen).
+        if (!ownSearched)
+        {
+            ownSearched = true;
+            Locomotive own = GetComponentInParent<Locomotive>();
+
+            if (own != null)
+            {
+                ownLoco = true;
+                feedLoco = own;
+                boiler = own.GetComponentInChildren<Boiler>();
+            }
+        }
+
+        if (ownLoco)
+        {
+            if (boiler == null && feedLoco != null)
+                boiler = feedLoco.GetComponentInChildren<Boiler>();
+
+            return;
+        }
+
+        if (Time.time < nextBoilerSearch)
+            return;
+
+        nextBoilerSearch = Time.time + 0.5f;
+        boiler = null;
+        feedLoco = null;
+
+        TrainCar car = GetComponentInParent<TrainCar>();
+
+        if (car == null)
+            return;
+
+        car.CollectConsist(consistBuf);
+
+        foreach (TrainCar c in consistBuf)
+        {
+            Locomotive loco = c as Locomotive;
+
+            if (loco != null && loco.ActiveTender == this)
+            {
+                feedLoco = loco;
+                boiler = loco.GetComponentInChildren<Boiler>();
+                return;
+            }
+        }
+    }
+
     // ---------- IPortOwner (Einfuellstutzen) ----------
 
-    public float GetAvailable(Port port) { return 0f; }
+    // Normaler Wassertank: Der Einfuell-Port (Eingang) nimmt Wasser auf, der Auslass-Port (Ausgang) gibt es ab.
+    private static bool IsOutlet(Port port)
+    {
+        return port.Medium == PortMedium.Water && port.Direction == PortDirection.Output;
+    }
+
+    public float GetAvailable(Port port)
+    {
+        return IsOutlet(port) ? water : 0f;
+    }
 
     public float GetFreeSpace(Port port)
     {
-        return port.Medium == PortMedium.Water ? Mathf.Max(0f, waterCapacity - water) : 0f;
+        if (port.Medium != PortMedium.Water || IsOutlet(port))
+            return 0f;
+
+        return Mathf.Max(0f, waterCapacity - water);
     }
 
-    public float TakeFrom(Port port, float amountWanted) { return 0f; }
+    public float TakeFrom(Port port, float amountWanted)
+    {
+        if (!IsOutlet(port))
+            return 0f;
+
+        float taken = Mathf.Clamp(amountWanted, 0f, water);
+        water -= taken;
+        return taken;
+    }
 
     public float GiveTo(Port port, float amountGiven)
     {
-        return port.Medium == PortMedium.Water ? AddWater(amountGiven) : 0f;
+        return port.Medium == PortMedium.Water && !IsOutlet(port) ? AddWater(amountGiven) : 0f;
     }
 
     // Entnimmt bis zu "wanted" (Liter / kWh). Gibt zurueck, wie viel wirklich da war.

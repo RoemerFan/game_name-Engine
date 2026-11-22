@@ -30,7 +30,7 @@ public enum NetMode
 // am Router freigeben, oder ihr nutzt ein VPN (z. B. Tailscale, ZeroTier).
 public class NetSync : MonoBehaviour
 {
-    public const int ProtocolVersion = 8;
+    public const int ProtocolVersion = 10;
     public const int MaxPlayers = 4;
 
     // Nachrichtentypen
@@ -704,6 +704,16 @@ public class NetSync : MonoBehaviour
             case NetCommandType.HoseAction:
                 HoseReel.ExecuteAction(c.idA, c.portA, c.netId, c.idB, c.portB, c.position, c.sender);
                 break;
+
+            case NetCommandType.MineDeposit:
+            {
+                if (world == null)
+                    return;
+
+                long id = ((long)(uint)c.idB << 32) | (uint)c.idA;
+                world.ApplyMine(id, c.position, (BlockType)c.index, c.amount, c.flatYaw);
+                break;
+            }
 
             case NetCommandType.TrackShaft:
                 if (TrackManager.Instance != null)

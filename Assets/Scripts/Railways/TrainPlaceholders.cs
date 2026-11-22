@@ -18,6 +18,7 @@ public static class TrainPlaceholders
     private static readonly Color orange = new Color(0.85f, 0.5f, 0.1f);
     private static readonly Color blue = new Color(0.15f, 0.3f, 0.6f);
     private static readonly Color grey = new Color(0.3f, 0.3f, 0.33f);
+    private static readonly Color steel = new Color(0.62f, 0.64f, 0.68f);
 
     // ---------- Koerper: Plattform, Fuehrerstand, Raeder ----------
 
@@ -38,16 +39,78 @@ public static class TrainPlaceholders
         Prim(PrimitiveType.Cube, "Dach", root.transform,
              new Vector3(0f, 2.15f, -1.2f), Vector3.zero, new Vector3(1.6f, 0.1f, 1.7f), green, false);
 
-        // Raeder (nur Optik): Achsen laufen quer, Radius 0,3.
+        // Raeder (nur Optik): Achsen laufen quer, Radius 0,3. Jedes Rad ist ein Dreh-Objekt "Rad..." mit
+        // Scheibe, Speichen und Kurbelzapfen; TrainWheels dreht es, damit man die Drehung sieht.
         float[] wheelZ = { -1.0f, 0f, 1.0f };
+        Transform[,] pins = new Transform[2, wheelZ.Length];
 
         for (int i = 0; i < wheelZ.Length; i++)
         {
-            Prim(PrimitiveType.Cylinder, "RadL" + i, root.transform,
-                 new Vector3(-0.55f, 0.3f, wheelZ[i]), new Vector3(0f, 0f, 90f), new Vector3(0.6f, 0.04f, 0.6f), black, false);
-            Prim(PrimitiveType.Cylinder, "RadR" + i, root.transform,
-                 new Vector3(0.55f, 0.3f, wheelZ[i]), new Vector3(0f, 0f, 90f), new Vector3(0.6f, 0.04f, 0.6f), black, false);
+            pins[0, i] = SpinWheel("RadL" + i, root.transform, new Vector3(-0.55f, 0.3f, wheelZ[i]), -1f, 0f);
+            pins[1, i] = SpinWheel("RadR" + i, root.transform, new Vector3(0.55f, 0.3f, wheelZ[i]), 1f, 90f);   // rechts 90 Grad versetzt
         }
+
+        // Stangen (nur Optik): Kuppelstange ueber alle Raeder, Treibstange vom vordersten Rad zum Kreuzkopf.
+        int last = wheelZ.Length - 1;
+
+        for (int side = 0; side < 2; side++)
+        {
+            float sign = side == 0 ? -1f : 1f;
+            string n = side == 0 ? "L" : "R";
+
+            Transform pinFirst = pins[side, 0];
+            Transform pinLast = pins[side, last];
+
+            // Kuppelstange
+            GameObject coupling = Prim(PrimitiveType.Cube, "Kuppelstange" + n, root.transform, Vector3.zero, Vector3.zero,
+                                       new Vector3(0.03f, 0.05f, 1f), grey, false);
+            TrainRodLink cl = coupling.AddComponent<TrainRodLink>();
+            cl.pointA = pinFirst;
+            cl.pointB = pinLast;
+            cl.localOffset = new Vector3(sign * 0.06f, 0f, 0f);
+            cl.stretch = true;
+
+            // Zylinder (fest) vor dem vordersten Rad
+            Prim(PrimitiveType.Cube, "Zylinder" + n, root.transform, new Vector3(sign * 0.82f, 0.3f, 2.15f), Vector3.zero,
+                 new Vector3(0.2f, 0.2f, 0.5f), black, false);
+
+            GameObject cylAnchor = new GameObject("ZylinderAnker" + n);
+            cylAnchor.transform.SetParent(root.transform, false);
+            cylAnchor.transform.localPosition = new Vector3(sign * 0.82f, 0.3f, 1.95f);
+
+            // Gleitbahn: zwei duenne Schienen ober- und unterhalb des Kreuzkopfs, er faehrt dazwischen.
+            Prim(PrimitiveType.Cube, "GleitbahnOben" + n, root.transform, new Vector3(sign * 0.82f, 0.37f, 1.72f), Vector3.zero,
+                 new Vector3(0.05f, 0.02f, 0.4f), grey, false);
+            Prim(PrimitiveType.Cube, "GleitbahnUnten" + n, root.transform, new Vector3(sign * 0.82f, 0.23f, 1.72f), Vector3.zero,
+                 new Vector3(0.05f, 0.02f, 0.4f), grey, false);
+
+            // Kreuzkopf: faehrt auf der Gleitbahn vor und zurueck
+            GameObject head = Prim(PrimitiveType.Cube, "Kreuzkopf" + n, root.transform, Vector3.zero, Vector3.zero,
+                                   new Vector3(0.12f, 0.1f, 0.1f), steel, false);
+            TrainCrosshead ch = head.AddComponent<TrainCrosshead>();
+            ch.crankPin = pinLast;
+            ch.rodLength = 0.7f;
+            ch.lineHeight = 0.3f;
+
+            // Treibstange (Kreuzkopf -> Zapfen) und Kolbenstange (Zylinder -> Kreuzkopf)
+            GameObject drive = Prim(PrimitiveType.Cube, "Treibstange" + n, root.transform, Vector3.zero, Vector3.zero,
+                                    new Vector3(0.03f, 0.06f, 1f), steel, false);
+            TrainRodLink dl = drive.AddComponent<TrainRodLink>();
+            dl.pointA = head.transform;
+            dl.pointB = pinLast;
+            dl.stretch = true;
+
+            GameObject piston = Prim(PrimitiveType.Cube, "Kolbenstange" + n, root.transform, Vector3.zero, Vector3.zero,
+                                     new Vector3(0.04f, 0.04f, 1f), steel, false);
+            TrainRodLink pl = piston.AddComponent<TrainRodLink>();
+            pl.pointA = cylAnchor.transform;
+            pl.pointB = head.transform;
+            pl.stretch = true;
+            pl.stretchPadding = 0f;
+        }
+
+        // Raeder drehen sich passend zur Geschwindigkeit.
+        root.AddComponent<TrainWheels>();
 
         // Optional: Instrumentenbrett und Hebel im Fuehrerstand (siehe CabPanelBuilder).
         if (cabControls)
@@ -91,6 +154,11 @@ public static class TrainPlaceholders
         Prim(PrimitiveType.Cylinder, "Schornstein", t,
              new Vector3(0f, 1.65f, 1.55f), Vector3.zero, new Vector3(0.22f, 0.35f, 0.22f), black, false);
 
+        // Austrittspunkt fuer den Rauch (TrainSmoke findet ihn am Namen "Rauchpunkt").
+        GameObject smokePoint = new GameObject("Rauchpunkt");
+        smokePoint.transform.SetParent(t, false);
+        smokePoint.transform.localPosition = new Vector3(0f, 2.02f, 1.55f);
+
         // Feuerbuechse zwischen Kessel und Fuehrerstand (fest, damit man sie anvisieren kann).
         Prim(PrimitiveType.Cube, "Feuerbuechse", t,
              new Vector3(0f, 1.0f, -0.35f), Vector3.zero, new Vector3(1.0f, 1.0f, 0.3f), red, true);
@@ -100,6 +168,28 @@ public static class TrainPlaceholders
         boiler.AddWater(100f);
 
         engine.AddComponent<SteamEngine>();
+
+        // Optionaler Rauch (Haken "Smoke Enabled" am TrainSmoke zum Abschalten).
+        engine.AddComponent<TrainSmoke>();
+
+        // Wasser-Eingang des Kessels (Port, Wasser, Eingang): Hier steckst du den Schlauch ein bzw. fuehrst eine
+        // Leitung vom Wassertank hin. Eigene Modelle setzen ihren eigenen Port an den Kessel.
+        Prim(PrimitiveType.Cylinder, "WasserStutzen", t,
+             new Vector3(0.5f, 1.0f, 0.4f), new Vector3(0f, 0f, 90f), new Vector3(0.14f, 0.08f, 0.14f), orange, false);
+
+        GameObject waterIn = new GameObject("KesselWasserPort");
+        waterIn.transform.SetParent(t, false);
+        waterIn.transform.localPosition = new Vector3(0.58f, 1.0f, 0.4f);
+        waterIn.transform.localRotation = Quaternion.LookRotation(Vector3.right);
+
+        SphereCollider waterCol = waterIn.AddComponent<SphereCollider>();
+        waterCol.isTrigger = true;
+        waterCol.radius = 0.22f;
+
+        Port waterPort = waterIn.AddComponent<Port>();
+        waterPort.Configure(PortMedium.Water, PortDirection.Input, 5f);
+
+        BuildFirebox(engine, boiler);
 
         // Feuerklappe: Kohle, die man hier hineinwirft oder davor ablegt, kommt ins Feuer.
         GameObject inlet = new GameObject("Feuerklappe");
@@ -111,6 +201,41 @@ public static class TrainPlaceholders
         box.size = new Vector3(0.7f, 0.7f, 0.35f);
 
         inlet.AddComponent<CoalInlet>();
+    }
+
+    // Feuerstelle an der Fuehrerstand-Seite der Feuerbuechse (nur Platzhalter): Rost mit Kohle, Flammen und Licht
+    // (BoilerVisuals im Fallback-Modus) und eine Feuertuer, die der Regler (BoilerDamper) oeffnet und schliesst.
+    // Alles ist ein Fallback: Eigene Modelle setzen ihre Teile direkt in BoilerVisuals / BoilerDamper ein.
+    private static void BuildFirebox(GameObject engine, Boiler boiler)
+    {
+        Transform t = engine.transform;
+
+        // Rost, zwei Wangen und Haube: ein kleiner offener Kasten, in dem Kohle und Feuer liegen.
+        Prim(PrimitiveType.Cube, "Rost", t, new Vector3(0f, 0.68f, -0.6f), Vector3.zero, new Vector3(0.56f, 0.04f, 0.22f), grey, false);
+        Prim(PrimitiveType.Cube, "FeuerWangeL", t, new Vector3(-0.29f, 0.9f, -0.6f), Vector3.zero, new Vector3(0.03f, 0.46f, 0.24f), black, false);
+        Prim(PrimitiveType.Cube, "FeuerWangeR", t, new Vector3(0.29f, 0.9f, -0.6f), Vector3.zero, new Vector3(0.03f, 0.46f, 0.24f), black, false);
+        Prim(PrimitiveType.Cube, "FeuerHaube", t, new Vector3(0f, 1.13f, -0.6f), Vector3.zero, new Vector3(0.62f, 0.03f, 0.26f), black, false);
+
+        // Stelle, an der Kohle liegt und die Flammen aufsteigen.
+        GameObject fire = new GameObject("Feuerstelle");
+        fire.transform.SetParent(t, false);
+        fire.transform.localPosition = new Vector3(0f, 0.72f, -0.6f);
+
+        // Glut, Flammen, Licht und Kohlehaufen (alles Fallback in BoilerVisuals).
+        BoilerVisuals vis = engine.AddComponent<BoilerVisuals>();
+        vis.UseFallback(fire.transform, new Vector3(0.44f, 0.1f, 0.16f));
+
+        // Feuertuer: Gelenk links, Platte mit Collider. Der Regler dreht das Gelenk:
+        // 0 % = zu, 100 % = ganz offen (schwenkt nach hinten in den Fuehrerstand), Automatik = halb offen.
+        GameObject hinge = new GameObject("FeuertuerGelenk");
+        hinge.transform.SetParent(t, false);
+        hinge.transform.localPosition = new Vector3(-0.3f, 0.9f, -0.73f);
+
+        GameObject door = Prim(PrimitiveType.Cube, "Feuertuer", hinge.transform,
+                               new Vector3(0.3f, 0f, 0f), Vector3.zero, new Vector3(0.6f, 0.46f, 0.03f), orange, true);
+
+        BoilerDamper damper = door.AddComponent<BoilerDamper>();
+        damper.Configure(hinge.transform, new Vector3(0f, 35f, 0f), Vector3.zero, new Vector3(0f, 80f, 0f));
     }
 
     private static void BuildDiesel(GameObject engine)
@@ -251,6 +376,58 @@ public static class TrainPlaceholders
 
     // ---------- Wagen ----------
 
+    // Tender-Wagen (Platzhalter): Fahrwerk und Boden wie beim Gueterwagen, darauf der gleiche Platzhalter-Tender wie
+    // bei der Lok (Kohlekasten + Wassertank, Dieseltank oder Batterie). Eine angekuppelte Lok findet den TrainTender
+    // von selbst (siehe Locomotive.ActiveTender). Eigene Modelle: Prefab mit Wagon + TrainTender am Wagen.
+    private static GameObject BuildTenderWagon(GameObject root, Wagon wagon, WagonKind kind)
+    {
+        Transform t = root.transform;
+
+        wagon.wheelBase = 4f;
+        wagon.frontClearance = 1.2f;
+        wagon.rearClearance = 1.2f;
+        wagon.riderOffset = new Vector3(0f, 1.2f, 0f);
+        wagon.riderHalfExtents = new Vector3(0.9f, 1.2f, 3.0f);
+        wagon.emptyMassTons = 8f;
+
+        // Durchgehender Boden.
+        Prim(PrimitiveType.Cube, "Boden", t, new Vector3(0f, 0.45f, 0f), Vector3.zero, new Vector3(1.5f, 0.1f, 6.4f), grey, true);
+
+        // Raeder (nur Optik), drehen sich mit (TrainWheels).
+        float[] wheelZ = { -2f, -1.4f, 1.4f, 2f };
+
+        for (int i = 0; i < wheelZ.Length; i++)
+        {
+            SpinWheel("RadL" + i, t, new Vector3(-0.55f, 0.3f, wheelZ[i]), -1f, 0f);
+            SpinWheel("RadR" + i, t, new Vector3(0.55f, 0.3f, wheelZ[i]), 1f, 0f);
+        }
+
+        root.AddComponent<TrainWheels>();
+
+        // Der Tender-Aufbau liegt beim Lok-Tender bei z = -2,7; hier wird er in die Wagenmitte geschoben.
+        GameObject holder = new GameObject("Tender");
+        holder.transform.SetParent(t, false);
+        holder.transform.localPosition = new Vector3(0f, 0f, 2.7f);
+
+        switch (kind)
+        {
+            case WagonKind.TenderDiesel:
+                BuildDieselTender(holder);
+                break;
+
+            case WagonKind.TenderElectric:
+                BuildBatteryTender(holder);
+                break;
+
+            default:
+                BuildCoalTender(holder);
+                break;
+        }
+
+        wagon.RefreshParts();
+        return root;
+    }
+
     // Offener Gueterwagen mit Bodenklappe (Platzhalter).
     // Maasse: Laenge 6,4 m (z = -3,2 ... 3,2), Boden-Oberkante y = 0,5, Waende bis y = 1,3.
     // In der Mitte liegt die Bodenklappe (1 x 1 m): Die Platte hat ihr Gelenk bei z = -0,5 und kippt
@@ -261,6 +438,9 @@ public static class TrainPlaceholders
         Transform t = root.transform;
 
         Wagon wagon = root.AddComponent<Wagon>();
+
+        if (kind == WagonKind.TenderCoal || kind == WagonKind.TenderDiesel || kind == WagonKind.TenderElectric)
+            return BuildTenderWagon(root, wagon, kind);
 
         // Fahrwerk: Achsen bei +-2 m, Enden bei +-3,2 m.
         wagon.wheelBase = 4f;
@@ -281,14 +461,16 @@ public static class TrainPlaceholders
         Prim(PrimitiveType.Cube, "WandVorne", t, new Vector3(0f, 0.9f, 3.16f), Vector3.zero, new Vector3(1.5f, 0.8f, 0.08f), brown, true);
         Prim(PrimitiveType.Cube, "WandHinten", t, new Vector3(0f, 0.9f, -3.16f), Vector3.zero, new Vector3(1.5f, 0.8f, 0.08f), brown, true);
 
-        // Raeder (nur Optik).
+        // Raeder (nur Optik), drehen sich mit (TrainWheels).
         float[] wheelZ = { -2f, -1.4f, 1.4f, 2f };
 
         for (int i = 0; i < wheelZ.Length; i++)
         {
-            Prim(PrimitiveType.Cylinder, "RadL" + i, t, new Vector3(-0.55f, 0.3f, wheelZ[i]), new Vector3(0f, 0f, 90f), new Vector3(0.6f, 0.04f, 0.6f), black, false);
-            Prim(PrimitiveType.Cylinder, "RadR" + i, t, new Vector3(0.55f, 0.3f, wheelZ[i]), new Vector3(0f, 0f, 90f), new Vector3(0.6f, 0.04f, 0.6f), black, false);
+            SpinWheel("RadL" + i, t, new Vector3(-0.55f, 0.3f, wheelZ[i]), -1f, 0f);
+            SpinWheel("RadR" + i, t, new Vector3(0.55f, 0.3f, wheelZ[i]), 1f, 0f);
         }
+
+        root.AddComponent<TrainWheels>();
 
         // Bodenklappe: ein Gelenk-Objekt, daran die Platte (Collider bleibt, wird beim Oeffnen abgeschaltet).
         GameObject hinge = new GameObject("KlappeGelenk");
@@ -352,7 +534,35 @@ public static class TrainPlaceholders
 
     // ---------- Hilfe ----------
 
-    private static void Prim(PrimitiveType type, string name, Transform parent,
+    // Ein drehbares Rad: leeres Dreh-Objekt in der Achse, darin Scheibe, zwei Speichen und ein Kurbelzapfen.
+    // side = -1 links / +1 rechts, crankAngle = Stellung des Zapfens in Grad (rechts 90 Grad versetzt).
+    // Gibt den Kurbelzapfen zurueck (fuer die Stangen).
+    private static Transform SpinWheel(string name, Transform parent, Vector3 pos, float side, float crankAngle)
+    {
+        GameObject pivot = new GameObject(name);
+        pivot.transform.SetParent(parent, false);
+        pivot.transform.localPosition = pos;
+
+        Transform pt = pivot.transform;
+
+        // Scheibe (liegender Zylinder, Achse quer).
+        Prim(PrimitiveType.Cylinder, "Scheibe", pt, Vector3.zero, new Vector3(0f, 0f, 90f), new Vector3(0.6f, 0.04f, 0.6f), black, false);
+
+        // Zwei Speichen als Kreuz, damit man die Drehung sieht.
+        Prim(PrimitiveType.Cube, "Speiche1", pt, new Vector3(side * 0.045f, 0f, 0f), Vector3.zero, new Vector3(0.03f, 0.5f, 0.05f), grey, false);
+        Prim(PrimitiveType.Cube, "Speiche2", pt, new Vector3(side * 0.045f, 0f, 0f), Vector3.zero, new Vector3(0.03f, 0.05f, 0.5f), grey, false);
+
+        // Kurbelzapfen: Radius 0,12 vom Mittelpunkt. Er ragt weit nach aussen (bis x = 0,55 + 0,5), damit Stangen
+        // und Kreuzkopf AUSSERHALB der Plattform (x = +-0,75) liegen und sichtbar sind.
+        float rad = crankAngle * Mathf.Deg2Rad;
+        GameObject pin = Prim(PrimitiveType.Cube, "Kurbelzapfen", pt,
+                              new Vector3(side * 0.27f, Mathf.Cos(rad) * 0.12f, Mathf.Sin(rad) * 0.12f),
+                              Vector3.zero, new Vector3(0.46f, 0.06f, 0.06f), steel, false);
+
+        return pin.transform;
+    }
+
+    private static GameObject Prim(PrimitiveType type, string name, Transform parent,
                              Vector3 pos, Vector3 euler, Vector3 scale, Color color, bool keepCollider)
     {
         GameObject g = GameObject.CreatePrimitive(type);
@@ -371,5 +581,7 @@ public static class TrainPlaceholders
             if (c != null)
                 Object.DestroyImmediate(c);
         }
+
+        return g;
     }
 }

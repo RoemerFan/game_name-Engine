@@ -49,6 +49,7 @@ public class SavedItem : MonoBehaviour, ISaveable
         {
             bag.SetFloat("kind", (int)tag.kind);
             bag.SetString("metal", tag.metal ?? "");
+            bag.SetString("comp", tag.comp ?? "");
             bag.SetFloat("mass", tag.massKg);
         }
     }
@@ -77,6 +78,7 @@ public class SavedItem : MonoBehaviour, ISaveable
 
             tag.kind = (ItemKind)Mathf.RoundToInt(kind);
             tag.metal = bag.GetString("metal", tag.metal);
+            tag.comp = bag.GetString("comp", tag.comp);
             tag.massKg = bag.GetFloat("mass", tag.massKg);
         }
     }

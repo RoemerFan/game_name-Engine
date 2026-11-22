@@ -190,7 +190,7 @@ public class ItemStorage : MonoBehaviour, ISaveable
         if (maxMassKg > 0f && StoredMassKg + pendingMass + mass > maxMassKg)
             return;
 
-        string metal = tag != null ? (tag.metal ?? "") : "";
+        string metal = tag != null ? tag.Packed : "";
 
         NetItems.Consume(item.gameObject);
 
