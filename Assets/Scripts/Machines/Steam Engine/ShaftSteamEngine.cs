@@ -85,9 +85,13 @@ public class ShaftSteamEngine : MonoBehaviour, IPortOwner, IShaftDevice, ISaveab
         {
             float omega = governedRpm * Mathf.PI / 30f;
             float share = 1f - 1f / Mathf.Max(1.01f, noLoadFactor);
-            return ratedPowerKW * 1000f / Mathf.Max(1f, omega * share);
+            return ratedPowerKW * 1000f / Mathf.Max(1f, omega * share) * WearFactor;
         }
     }
+
+    // Verschleiss (siehe GeneratorWear): ein abgenutzter Motor bringt weniger Moment.
+    private GeneratorWear wear;
+    private float WearFactor { get { return wear != null ? wear.PowerFactor : 1f; } }
 
     // ---------- IShaftDevice ----------
 
@@ -133,6 +137,16 @@ public class ShaftSteamEngine : MonoBehaviour, IPortOwner, IShaftDevice, ISaveab
 
     private void Awake()
     {
+        bool hadWear = GetComponent<GeneratorWear>() != null;
+        wear = GeneratorWear.Ensure(gameObject);
+
+        // Dampfmaschinen brauchen mehr Pflege als Elektromotoren.
+        if (!hadWear)
+        {
+            wear.wearPerMinuteAtRated = 0.008f;
+            wear.minPowerFactor = 0.5f;
+        }
+
         if (machineSwitch == null)
             machineSwitch = GetComponentInChildren<MachineSwitch>();
     }
@@ -167,6 +181,9 @@ public class ShaftSteamEngine : MonoBehaviour, IPortOwner, IShaftDevice, ISaveab
         steam -= got;
 
         supply = wanted > 0.00001f ? got / wanted : 1f;
+
+        if (wear != null)
+            wear.Step(dt, rpm > 1f && IsOn, ratedPowerKW > 0f ? powerKW / ratedPowerKW : 0f);
     }
 
     // ---------- IPortOwner ----------
@@ -238,6 +255,9 @@ public class ShaftSteamEngine : MonoBehaviour, IPortOwner, IShaftDevice, ISaveab
             rpm.ToString("F0"), powerKW.ToString("F1"), ratedPowerKW.ToString("F0"),
             (throttle * 100f).ToString("F0"));
 
+        if (wear != null)
+            text += "\n" + wear.StatusText();
+
         GameSettings.DrawBoxAbove(screen, text);
     }
 
@@ -247,11 +267,19 @@ public class ShaftSteamEngine : MonoBehaviour, IPortOwner, IShaftDevice, ISaveab
     {
         bag.SetFloat("steam", steam);
         bag.SetFloat("rpm", rpm);
+
+        if (wear != null)
+            wear.Save(bag);
     }
 
     public void LoadState(StateBag bag)
     {
         steam = Mathf.Clamp(bag.GetFloat("steam", steam), 0f, steamCapacity);
         rpm = Mathf.Max(0f, bag.GetFloat("rpm", rpm));
+
+        if (wear == null)
+            wear = GeneratorWear.Ensure(gameObject);
+
+        wear.Load(bag);
     }
 }

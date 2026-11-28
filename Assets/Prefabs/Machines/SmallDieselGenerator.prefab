@@ -79,6 +79,9 @@ MonoBehaviour:
   medium: 3
   direction: 1
   cableSize: 1
+  plugScale: 1
+  plugOffset: {x: 0, y: 0, z: 0}
+  hidePlugVisual: 0
   maxFlowPerSecond: 5
 --- !u!135 &2838730348926849293
 SphereCollider:
@@ -205,7 +208,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e32ec4b0f4d4ce4458a3a6f29d819149, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  categoryId: 
   category: 1
+  displayName: 
 --- !u!1 &2673091755924773795
 GameObject:
   m_ObjectHideFlags: 0
@@ -285,6 +290,9 @@ MonoBehaviour:
   medium: 3
   direction: 2
   cableSize: 0
+  plugScale: 1
+  plugOffset: {x: 0, y: 0, z: 0}
+  hidePlugVisual: 0
   maxFlowPerSecond: 5
 --- !u!135 &5854767282497813780
 SphereCollider:
@@ -355,6 +363,9 @@ MonoBehaviour:
   medium: 3
   direction: 1
   cableSize: 1
+  plugScale: 1
+  plugOffset: {x: 0, y: 0, z: 0}
+  hidePlugVisual: 0
   maxFlowPerSecond: 5
 --- !u!135 &8341177571787979057
 SphereCollider:
@@ -386,6 +397,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 5452125615702932065}
+  - component: {fileID: 3888044070561589547}
   m_Layer: 0
   m_Name: Crank Pivot
   m_TagString: Untagged
@@ -402,12 +414,29 @@ Transform:
   m_GameObject: {fileID: 4411571928898801155}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0.7071068, z: 0, w: 0.7071068}
-  m_LocalPosition: {x: -4.1, y: 1.77, z: 28.429}
+  m_LocalPosition: {x: -4.1, y: 1.7742944, z: 28.428328}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 8871536772039652168}
   m_LocalEulerAnglesHint: {x: 0, y: 90, z: 0}
+--- !u!114 &3888044070561589547
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4411571928898801155}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ecf4d05d058be34c94ebf25b4d5c2ff, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  target: {fileID: 4783062786458432795}
+  centerOnStart: 1
+  keepX: 1
+  keepY: 0
+  keepZ: 0
 --- !u!1 &4680973475349718294
 GameObject:
   m_ObjectHideFlags: 0
@@ -456,6 +485,9 @@ MonoBehaviour:
   medium: 3
   direction: 1
   cableSize: 1
+  plugScale: 1
+  plugOffset: {x: 0, y: 0, z: 0}
+  hidePlugVisual: 0
   maxFlowPerSecond: 5
 --- !u!135 &8797922721743365684
 SphereCollider:
@@ -526,6 +558,9 @@ MonoBehaviour:
   medium: 3
   direction: 2
   cableSize: 0
+  plugScale: 1
+  plugOffset: {x: 0, y: 0, z: 0}
+  hidePlugVisual: 0
   maxFlowPerSecond: 5
 --- !u!135 &7328398992018788239
 SphereCollider:
@@ -596,6 +631,9 @@ MonoBehaviour:
   medium: 3
   direction: 2
   cableSize: 0
+  plugScale: 1
+  plugOffset: {x: 0, y: 0, z: 0}
+  hidePlugVisual: 0
   maxFlowPerSecond: 5
 --- !u!135 &3949044881628639802
 SphereCollider:
@@ -666,6 +704,9 @@ MonoBehaviour:
   medium: 3
   direction: 1
   cableSize: 1
+  plugScale: 1
+  plugOffset: {x: 0, y: 0, z: 0}
+  hidePlugVisual: 0
   maxFlowPerSecond: 5
 --- !u!135 &8334528980406038538
 SphereCollider:
@@ -736,6 +777,9 @@ MonoBehaviour:
   medium: 3
   direction: 2
   cableSize: 0
+  plugScale: 1
+  plugOffset: {x: 0, y: 0, z: 0}
+  hidePlugVisual: 0
   maxFlowPerSecond: 5
 --- !u!135 &1942187280725767069
 SphereCollider:
@@ -908,7 +952,7 @@ PrefabInstance:
     - target: {fileID: -9071624046216249438, guid: 773f89f5578b4194b8d3173bf1cf9722, type: 3}
       propertyPath: m_Materials.Array.data[0]
       value: 
-      objectReference: {fileID: 2100000, guid: c548646175aea8f43a925b4feb68f56b, type: 2}
+      objectReference: {fileID: 2100000, guid: 4aea4031ee96f5e4481f0f8285731d7f, type: 2}
     - target: {fileID: -8881437480786331331, guid: 773f89f5578b4194b8d3173bf1cf9722, type: 3}
       propertyPath: m_Materials.Array.data[0]
       value: 
@@ -1004,7 +1048,7 @@ PrefabInstance:
     - target: {fileID: 1797760339730403953, guid: 773f89f5578b4194b8d3173bf1cf9722, type: 3}
       propertyPath: m_Materials.Array.data[0]
       value: 
-      objectReference: {fileID: 2100000, guid: c548646175aea8f43a925b4feb68f56b, type: 2}
+      objectReference: {fileID: 2100000, guid: 4aea4031ee96f5e4481f0f8285731d7f, type: 2}
     - target: {fileID: 1978767026429329556, guid: 773f89f5578b4194b8d3173bf1cf9722, type: 3}
       propertyPath: m_Name
       value: Crank
@@ -1020,7 +1064,7 @@ PrefabInstance:
     - target: {fileID: 4331020623600725846, guid: 773f89f5578b4194b8d3173bf1cf9722, type: 3}
       propertyPath: m_Materials.Array.data[0]
       value: 
-      objectReference: {fileID: 2100000, guid: 8c8a361848d7532479ea0cf366517f82, type: 2}
+      objectReference: {fileID: 2100000, guid: 1a907fa006d6d4643b1f4094fbc3e11a, type: 2}
     - target: {fileID: 4824519127988752187, guid: 773f89f5578b4194b8d3173bf1cf9722, type: 3}
       propertyPath: m_Materials.Array.data[0]
       value: 
@@ -1032,7 +1076,7 @@ PrefabInstance:
     - target: {fileID: 5437679451551056649, guid: 773f89f5578b4194b8d3173bf1cf9722, type: 3}
       propertyPath: m_Materials.Array.data[0]
       value: 
-      objectReference: {fileID: 2100000, guid: c548646175aea8f43a925b4feb68f56b, type: 2}
+      objectReference: {fileID: 2100000, guid: 4aea4031ee96f5e4481f0f8285731d7f, type: 2}
     - target: {fileID: 6067300216852023464, guid: 773f89f5578b4194b8d3173bf1cf9722, type: 3}
       propertyPath: m_Materials.Array.data[0]
       value: 
@@ -1140,6 +1184,11 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: 8604045607132181640, guid: 773f89f5578b4194b8d3173bf1cf9722, type: 3}
+--- !u!4 &4783062786458432795 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -6217356780848073635, guid: 773f89f5578b4194b8d3173bf1cf9722, type: 3}
+  m_PrefabInstance: {fileID: 7770777202883395910}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &6275419015488422495 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: -4845419198383733991, guid: 773f89f5578b4194b8d3173bf1cf9722, type: 3}

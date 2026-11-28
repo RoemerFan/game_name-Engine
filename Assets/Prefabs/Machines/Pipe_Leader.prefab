@@ -47,6 +47,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   medium: 4
   direction: 2
+  cableSize: 0
   maxFlowPerSecond: 5
 --- !u!135 &8145934764738051415
 SphereCollider:
@@ -116,6 +117,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   medium: 4
   direction: 2
+  cableSize: 0
   maxFlowPerSecond: 5
 --- !u!135 &9089239299756572733
 SphereCollider:
@@ -150,6 +152,7 @@ GameObject:
   - component: {fileID: 3345294879857282400}
   - component: {fileID: 2960923594001785038}
   - component: {fileID: 3069992078887924593}
+  - component: {fileID: 6164138594932362339}
   m_Layer: 0
   m_Name: Pipe_Leader
   m_TagString: Untagged
@@ -187,7 +190,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 88d76d49c7de01349bb1e49559bcb5c5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  surface: 0
+  surface: 2
+  allowOnMachines: 1
+  minUpNormal: -1
+  alignToSurface: 1
+  mountAxis: {x: 0, y: 1, z: 0}
 --- !u!114 &2960923594001785038
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -217,7 +224,24 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e32ec4b0f4d4ce4458a3a6f29d819149, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  categoryId: 
   category: 4
+  displayName: 
+--- !u!114 &6164138594932362339
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2210668800065956722}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ce1748d3ac5d4f84f845daf667a3f877, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  portA: {fileID: 0}
+  portB: {fileID: 0}
+  enabledLink: 1
 --- !u!1001 &1157703008690415800
 PrefabInstance:
   m_ObjectHideFlags: 0

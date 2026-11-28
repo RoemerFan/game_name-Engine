@@ -60,6 +60,9 @@ public class VoxelWorld : MonoBehaviour
     public float dirtDepthMeters = 1.5f;
 
     [Header("Hoehlen")]
+    [Tooltip("Aus = keine Hoehlen. Spart beim Erzeugen des Gelaendes Rechenzeit (3 Rauschberechnungen pro " +
+             "Punkt unter der Oberflaeche) und Gelaende-Mesh. Bereits gespeicherte Welten bleiben wie sie sind.")]
+    public bool generateCaves = true;
     public float caveScale = 0.08f;
     [Tooltip("Hoeher = weniger Hoehlen (ca. 0.55 viele ... 0.7 kaum).")]
     public float caveThreshold = 0.62f;
@@ -120,8 +123,12 @@ public class VoxelWorld : MonoBehaviour
     public float maxMillisecondsPerFrame = 8f;
     [Tooltip("Beim Laden der Welt / eines Spielstands darf es mehr sein.")]
     public float loadMillisecondsPerFrame = 30f;
-    [Tooltip("So viele geaenderte Chunks werden pro Bild neu berechnet.")]
+    [Tooltip("Hoechstens so viele geaenderte Chunks werden pro Bild neu berechnet.")]
     public int rebuildChunksPerFrame = 8;
+    [Tooltip("So viele Millisekunden pro Bild darf das Neuberechnen geaenderter Chunks (Graben, Bauen) rechnen. " +
+             "Mindestens ein Chunk pro Bild wird immer fertig. Kleiner = gleichmaessigere Bildrate, aber Aenderungen " +
+             "erscheinen minimal spaeter.")]
+    public float rebuildMillisecondsPerFrame = 3f;
 
     // ----- Zustand -----
     public bool IsReady { get; private set; }
@@ -770,7 +777,7 @@ public class VoxelWorld : MonoBehaviour
         float d = depth;
 
         // Hoehlen: nur unter der Oberflaeche pruefen (spart viel Rechenzeit).
-        if (depth > caveMinDepthMeters - 2f)
+        if (generateCaves && depth > caveMinDepthMeters - 2f)
         {
             float n = Noise3(mx, my, mz, caveScale, 4);
 
@@ -906,6 +913,12 @@ public class VoxelWorld : MonoBehaviour
             return;
 
         Vector3 spawn = SpawnPoint();
+
+        // Mit Startdorf beginnt der Spieler auf der Hauptstrasse des Dorfes.
+        Vector3 villageStart;
+
+        if (VillageSystem.Instance != null && VillageSystem.Instance.TryGetStartPoint(out villageStart))
+            spawn = villageStart;
 
         player.position = new Vector3(
             spawn.x,
@@ -1111,6 +1124,9 @@ public class VoxelWorld : MonoBehaviour
     }
 
     // Arbeitet die Auftraege ab, solange die Zeit reicht.
+    // Durchschnittliche Dauer des Erzeugens einer Spalte (ms), zum Abschaetzen, ob noch eine ins Bild passt.
+    float avgLoadMs;
+
     void StreamStep(float budgetMs)
     {
         bool fast = !IsReady || preloads.Count > 0;
@@ -1125,6 +1141,7 @@ public class VoxelWorld : MonoBehaviour
             return;
 
         System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
+        int loadedThisStep = 0;
 
         while (queueIndex < queue.Count)
         {
@@ -1134,7 +1151,22 @@ public class VoxelWorld : MonoBehaviour
             if (!w.mesh)
             {
                 if (col == null)
+                {
+                    // Eine Spalte laesst sich nicht unterbrechen. Passt sie voraussichtlich nicht mehr ins
+                    // Zeitbudget, kommt sie im naechsten Bild dran (die erste des Bildes wird immer gemacht).
+                    if (loadedThisStep > 0 && sw.Elapsed.TotalMilliseconds + avgLoadMs > budgetMs)
+                    {
+                        queueIndex--;
+                        break;
+                    }
+
+                    long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                     LoadColumn(w.cx, w.cz);
+                    double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+
+                    avgLoadMs = avgLoadMs <= 0f ? (float)ms : Mathf.Lerp(avgLoadMs, (float)ms, 0.2f);
+                    loadedThisStep++;
+                }
             }
             else if (col != null && !col.meshed && NeighborsLoaded(col))
             {
@@ -2551,10 +2583,16 @@ public class VoxelWorld : MonoBehaviour
                 break;
         }
 
+        // Zeitbudget: Nach jedem Chunk pruefen. Nicht fertige bleiben "dirty" und kommen im naechsten Bild dran.
+        System.Diagnostics.Stopwatch rebuildWatch = System.Diagnostics.Stopwatch.StartNew();
+
         foreach (Chunk c in rebuildList)
         {
             dirtyChunks.Remove(c);
             RebuildChunk(c);
+
+            if (rebuildWatch.Elapsed.TotalMilliseconds > rebuildMillisecondsPerFrame)
+                break;
         }
     }
 

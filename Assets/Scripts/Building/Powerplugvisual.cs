@@ -15,11 +15,11 @@ using UnityEngine;
 public class PowerPlugVisual : MonoBehaviour
 {
     // Masse in Metern (Richtung "vorne" = blaue Z-Achse des Ports).
-    private const float SocketRadius = 0.055f;
-    private const float SocketHeight = 0.012f;
+    public const float SocketRadius = 0.04f;
+    public const float SocketHeight = 0.012f;
 
-    private const float PlugRadius = 0.04f;
-    private const float PlugLength = 0.10f;
+    public const float PlugRadius = 0.04f;
+    public const float PlugLength = 0.10f;
 
     // Das schwarze Gehaeuse endet etwas vor dem Ring (statt buendig),
     // damit es nicht durch den gelben Ring hindurchschaut.
@@ -50,21 +50,122 @@ public class PowerPlugVisual : MonoBehaviour
     {
         port = GetComponent<Port>();
 
+        // Doppelte Komponente? Dann nur die erste behalten.
+        PowerPlugVisual[] all = GetComponents<PowerPlugVisual>();
+
+        if (all.Length > 1 && all[0] != this)
+        {
+            enabled = false;
+            Destroy(this);
+            return;
+        }
+
+        // Alte Steckdosen/Stecker (z. B. aus dem Editor gespeichert oder von einer
+        // frueheren Version erzeugt) entfernen, damit nichts doppelt entsteht.
+        for (int i = transform.childCount - 1; i >= 0; i--)
+        {
+            Transform c = transform.GetChild(i);
+
+            if (c.name == "PowerSocket" || c.name == "PowerPlug")
+            {
+                c.gameObject.SetActive(false);
+                Destroy(c.gameObject);
+            }
+        }
+
         BuildSocket();
         BuildPlug();
 
-        // Duenne Kabel: kleinere Steckdose und kleiner Stecker.
-        if (port != null && port.CableSize == PortCableSize.Small)
-        {
-            socketRoot.transform.localScale = Vector3.one * 0.45f;
-            plugRoot.transform.localScale = Vector3.one * 0.45f;
-        }
+        ApplyScale();
 
         Refresh();
+
+        // Diagnose: Die ersten drei Strom-Ports melden Skalierung und Zustand in der Console.
+        // (Hilft herauszufinden, warum eine Steckdose oder ein Stecker nicht zu sehen ist.)
+        if (diagnosticCount < 3)
+        {
+            diagnosticCount++;
+            Debug.Log(Describe(), this);
+        }
+    }
+
+    private static int diagnosticCount;
+
+    private string Describe()
+    {
+        string path = name;
+
+        for (Transform t = transform.parent; t != null; t = t.parent)
+            path = t.name + "/" + path;
+
+        Renderer r = (socketRoot != null ? socketRoot : plugRoot) != null
+            ? (socketRoot != null ? socketRoot : plugRoot).GetComponentInChildren<Renderer>(true) : null;
+
+        return "PowerPlugVisual: Port '" + path + "'  lossyScale=" + transform.lossyScale.ToString("F4") +
+               "  localScale=" + transform.localScale.ToString("F4") +
+               "  Medium=" + (port != null ? port.Medium.ToString() : "?") +
+               "  verbunden=" + (port != null && port.IsConnected) +
+               "  Steckdose aktiv=" + (socketRoot != null && socketRoot.activeSelf) +
+               "  Stecker aktiv=" + (plugRoot != null && plugRoot.activeSelf) +
+               "  Renderer=" + (r != null ? "ja (Bounds " + r.bounds.size.ToString("F4") + ")" : "NEIN");
+    }
+
+    // Rechtsklick auf den Titel von "Power Plug Visual" im Inspector (im Play-Modus am Port): gibt denselben Bericht aus.
+    [ContextMenu("Zustand in die Console schreiben")]
+    private void DebugInfo()
+    {
+        Debug.Log(Describe(), this);
+    }
+
+    private Vector3 appliedScale = Vector3.zero;
+    private float appliedFactor = -1f;
+    private Vector3 appliedOffset = new Vector3(float.NaN, 0f, 0f);
+
+    // Skalierung der Eltern-Objekte ausgleichen: Steckdose und Stecker haben immer ihre echte Groesse in Metern
+    // (sonst werden sie bei skalierten Fahrzeugen winzig oder riesig). Wird neu berechnet, falls ein Skript
+    // die Skalierung nach dem Start aendert (z. B. beim Platzieren eines Fahrzeugs).
+    private void ApplyScale()
+    {
+        Vector3 ls = transform.lossyScale;
+
+        // Duenne Kabel: kleinere Steckdose und kleiner Stecker; dazu der Faktor "Plug Scale" vom Port.
+        float factor = port != null
+            ? (port.CableSize == PortCableSize.Small ? 0.45f : 1f) * port.PlugScale
+            : 1f;
+
+        Vector3 offset = port != null ? port.PlugOffset : Vector3.zero;
+
+        if ((ls - appliedScale).sqrMagnitude < 0.000001f && Mathf.Approximately(factor, appliedFactor) && offset == appliedOffset)
+            return;
+
+        appliedScale = ls;
+        appliedFactor = factor;
+        appliedOffset = offset;
+
+        Vector3 inv = new Vector3(
+            1f / Mathf.Max(0.0001f, Mathf.Abs(ls.x)),
+            1f / Mathf.Max(0.0001f, Mathf.Abs(ls.y)),
+            1f / Mathf.Max(0.0001f, Mathf.Abs(ls.z)));
+
+        Vector3 localOffset = Vector3.Scale(offset, inv);
+
+        if (socketRoot != null)
+        {
+            socketRoot.transform.localScale = inv * factor;
+            socketRoot.transform.localPosition = localOffset;
+        }
+
+        if (plugRoot != null)
+        {
+            plugRoot.transform.localScale = inv * factor;
+            plugRoot.transform.localPosition = localOffset;
+        }
     }
 
     private void Update()
     {
+        ApplyScale();
+
         // Port.ConnectionVersion zaehlt hoch, sobald irgendwo ein Kabel
         // gesteckt oder gezogen wird. Nur dann muss neu entschieden werden.
         if (shownVersion != Port.ConnectionVersion)
@@ -79,7 +180,7 @@ public class PowerPlugVisual : MonoBehaviour
         bool connected = port != null && port.IsConnected;
 
         // Universelle Ports zeigen nur dann Steckdose/Stecker, wenn sie gerade Strom sind.
-        bool isPower = port != null && port.Medium == PortMedium.Power;
+        bool isPower = port != null && port.Medium == PortMedium.Power && !port.HidePlugVisual;
 
         if (socketRoot != null)
             socketRoot.SetActive(isPower && !connected);
@@ -168,17 +269,42 @@ public class PowerPlugVisual : MonoBehaviour
 
         t.localScale = size;
 
-        // Farbe ueber einen PropertyBlock setzen: So brauchen wir kein
-        // eigenes Material (und keinen Shader, der im Build fehlen koennte).
+        // Farbe ueber ein EIGENES Material setzen (Instanz pro Teil).
+        // Ein PropertyBlock wurde bei neu gebauten Geraeten teils ignoriert,
+        // dann erscheint das Teil weiss. rend.material erzeugt eine eigene Kopie.
         Renderer rend = part.GetComponent<Renderer>();
 
         if (rend != null)
         {
-            MaterialPropertyBlock block = new MaterialPropertyBlock();
-            block.SetColor("_Color", color);
-            rend.SetPropertyBlock(block);
+            Material m = rend.material;
+            m.color = color;
+
+            if (m.HasProperty("_BaseColor"))
+                m.SetColor("_BaseColor", color);
+
             rend.shadowCastingMode =
                 UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+    }
+
+    // Raeumt NUR die selbst erzeugten Material-Kopien auf (Steckdose und Stecker).
+    // Wichtig: keine fremden Renderer anfassen, sonst werden geteilte Materialien
+    // zerstoert und andere Objekte erscheinen rosa.
+    private void OnDestroy()
+    {
+        DestroyMaterialsOf(socketRoot);
+        DestroyMaterialsOf(plugRoot);
+    }
+
+    private static void DestroyMaterialsOf(GameObject root)
+    {
+        if (root == null)
+            return;
+
+        foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
+        {
+            if (r != null && r.sharedMaterial != null)
+                Destroy(r.sharedMaterial);
         }
     }
 }

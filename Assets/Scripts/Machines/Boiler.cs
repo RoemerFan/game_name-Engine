@@ -10,6 +10,22 @@ public class Boiler : MonoBehaviour, IPortOwner, ISaveable
     [SerializeField] private float sootPerCoal = 1f;
     [SerializeField] private float maxSoot = 50f;
 
+    [Header("Russ als Stuecke im Feuerraum (optional)")]
+    [Tooltip("Optional. Ein Lager (ItemStorage) im Feuerraum / Aschekasten. Ist es eingetragen UND ein Russ-Prefab gesetzt, " +
+             "wird der Russ nicht mehr unsichtbar gezaehlt, sondern liegt als echte, sichtbare Stuecke im Lager und " +
+             "kann dort mit E herausgenommen werden (auch waehrend der Fahrt). Leer = altes Verhalten (unsichtbar, abpumpen).")]
+    [SerializeField] private ItemStorage sootStorage;
+
+    [Tooltip("Das Prefab eines Russ-Stuecks. Es muss in der Liste 'Item Prefabs' am SaveSystem stehen " +
+             "(Name ohne '|'). Es braucht Rigidbody und CollectibleCoal, damit man es aufheben kann.")]
+    [SerializeField] private GameObject sootPrefab;
+
+    [Tooltip("Art des Russ-Stuecks (z. B. Slag = Schlacke). Wichtig fuer Einwuerfe und Lager, die nur bestimmte Arten annehmen.")]
+    [SerializeField] private ItemKind sootKind = ItemKind.Slag;
+
+    [Tooltip("Gewicht eines Russ-Stuecks in kg (0 = unbekannt).")]
+    [SerializeField] private float sootPieceMassKg = 0f;
+
     [Header("Wasser")]
     [SerializeField] private float waterCapacity = 100f;
     [SerializeField] private float startingWater = 0f;
@@ -54,6 +70,7 @@ public class Boiler : MonoBehaviour, IPortOwner, ISaveable
     private int coalStock;
     private float burnTimer;
     private float soot;
+    private float sootCarry;   // Bruchteile, die noch kein ganzes Russ-Stueck ergeben (nur im Stueck-Modus)
     private float waterLevel;
     private float steam;
     private bool isVenting;
@@ -62,7 +79,13 @@ public class Boiler : MonoBehaviour, IPortOwner, ISaveable
     private float fire = 1f;
 
     public int CoalStock => coalStock;
-    public int SootCount => Mathf.FloorToInt(soot);
+    // Liegt der Russ als sichtbare Stuecke im Feuerraum? (Lager und Prefab sind eingetragen.)
+    public bool SootAsItems => sootStorage != null && sootPrefab != null;
+
+    public int SootCount => SootAsItems ? sootStorage.Count : Mathf.FloorToInt(soot);
+    private float SootLimit => SootAsItems ? sootStorage.maxItems : maxSoot;
+    // Wie voll ist der Russ-Speicher (0..1)? Viel Russ nutzt den Antrieb staerker ab (siehe SteamEngine).
+    public float Soot01 => SootLimit > 0f ? Mathf.Clamp01(SootCount / SootLimit) : 0f;
     public float WaterLevel => waterLevel;
     public float Steam => steam;
     public float Pressure01 => steamCapacity > 0f ? steam / steamCapacity : 0f;
@@ -144,11 +167,18 @@ public class Boiler : MonoBehaviour, IPortOwner, ISaveable
         // Nächstes Kohlestück verbrennen, sobald das vorige aufgebraucht ist.
         // Ist der Rußspeicher voll, bleibt der Kessel stehen.
         // Bei (fast) geschlossener Klappe wird nichts Neues angezuendet.
-        if (burnTimer <= 0f && coalStock > 0 && soot < maxSoot && fire > 0.05f)
+        // Im Stueck-Modus gilt: Ist das Lager im Feuerraum voll, bleibt er stehen.
+        bool sootHasRoom = SootAsItems ? !sootStorage.IsFull : soot < maxSoot;
+
+        if (burnTimer <= 0f && coalStock > 0 && sootHasRoom && fire > 0.05f)
         {
             coalStock--;
             burnTimer += burnSecondsPerCoal;
-            soot = Mathf.Min(maxSoot, soot + sootPerCoal);
+
+            if (SootAsItems)
+                ProduceSootPieces();
+            else
+                soot = Mathf.Min(maxSoot, soot + sootPerCoal);
         }
     }
 
@@ -205,9 +235,33 @@ public class Boiler : MonoBehaviour, IPortOwner, ISaveable
         return accepted;
     }
 
+    // Stueck-Modus: Aus der verbrannten Kohle entstehen ganze Russ-Stuecke im Lager des Feuerraums.
+    // Im Mehrspielerspiel legt nur der Host sie an (alle sehen sie ueber das Lager-Kommando).
+    private void ProduceSootPieces()
+    {
+        sootCarry += sootPerCoal;
+
+        while (sootCarry >= 1f)
+        {
+            sootCarry -= 1f;
+
+            if (NetSync.IsClient)
+                continue;
+
+            if (sootStorage.IsFull)
+                break;
+
+            sootStorage.AddFromMachine(sootPrefab.name, sootKind, "", sootPieceMassKg);
+        }
+    }
+
     // Manuelle Entnahme von Ruß (ganze Stücke).
     public int TakeSoot(int amount)
     {
+        // Im Stueck-Modus nimmt man den Russ mit E aus dem Feuerraum, nicht ueber diese Funktion.
+        if (SootAsItems)
+            return 0;
+
         int taken = Mathf.Clamp(amount, 0, SootCount);
         soot -= taken;
         return taken;
@@ -220,7 +274,7 @@ public class Boiler : MonoBehaviour, IPortOwner, ISaveable
         switch (port.Medium)
         {
             case PortMedium.Steam: return steam;
-            case PortMedium.Soot: return soot;
+            case PortMedium.Soot: return SootAsItems ? 0f : soot;
             default: return 0f;
         }
     }
@@ -245,6 +299,9 @@ public class Boiler : MonoBehaviour, IPortOwner, ISaveable
                 return taken;
 
             case PortMedium.Soot:
+                if (SootAsItems)
+                    return 0f;
+
                 taken = Mathf.Clamp(amount, 0f, soot);
                 soot -= taken;
                 return taken;
@@ -322,7 +379,7 @@ public class Boiler : MonoBehaviour, IPortOwner, ISaveable
             waterLevel.ToString("F1"), waterCapacity,
             steam.ToString("F1"), steamCapacity,
             (Pressure01 * 100f).ToString("F0"),
-            SootCount, maxSoot,
+            SootCount, SootLimit,
             Mathf.RoundToInt(fire * 100f),
             Loc.T(autoRegulation ? "boiler.fire.auto" : "boiler.fire.manual"));
 
@@ -336,6 +393,7 @@ public class Boiler : MonoBehaviour, IPortOwner, ISaveable
         bag.SetInt("coal", coalStock);
         bag.SetFloat("burn", burnTimer);
         bag.SetFloat("soot", soot);
+        bag.SetFloat("sootcarry", sootCarry);
         bag.SetFloat("water", waterLevel);
         bag.SetFloat("steam", steam);
         bag.SetFloat("fire", fire);
@@ -348,6 +406,7 @@ public class Boiler : MonoBehaviour, IPortOwner, ISaveable
         coalStock = Mathf.Clamp(bag.GetInt("coal", coalStock), 0, maxCoalStock);
         burnTimer = Mathf.Max(0f, bag.GetFloat("burn", burnTimer));
         soot = Mathf.Clamp(bag.GetFloat("soot", soot), 0f, maxSoot);
+        sootCarry = Mathf.Clamp(bag.GetFloat("sootcarry", sootCarry), 0f, 1f);
         waterLevel = Mathf.Clamp(bag.GetFloat("water", waterLevel), 0f, waterCapacity);
         steam = Mathf.Clamp(bag.GetFloat("steam", steam), 0f, steamCapacity);
         fire = Mathf.Clamp01(bag.GetFloat("fire", fire));

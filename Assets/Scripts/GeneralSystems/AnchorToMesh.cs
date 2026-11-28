@@ -16,8 +16,9 @@ using UnityEditor;
 //       Zapfen spaeter verschiebst.
 //    Den Anker dann bei TrainCouplingRod > Crank Pin eintragen.
 //
-//  "Center Axis Only": Wenn nur EINE Richtung zaehlt (z. B. die Mitte des Zapfens soll in der Hoehe/Laenge stimmen, aber
-//  seitlich so bleiben, wie sie ist), setze Haken bei "Keep X" (seitlich bleibt unveraendert).
+//  "Keep X / Keep Y / Keep Z": Achsen, die NICHT zentriert werden. Beispiel: Die Mitte des Zapfens soll in Hoehe und
+//  Laenge stimmen, aber seitlich so bleiben, wie sie ist: Haken bei "Keep X". Fuer Ports an der Oberflaeche:
+//  die Achse, in der der Port nach aussen sitzt, auf "Keep" setzen. (Die Achsen gelten im Raum des Eltern-Objekts.)
 //
 //  Mitte = Mitte des Meshes (genau, auch wenn der Ursprung des Modells woanders liegt). Hat das Target kein
 //  eigenes Mesh, gilt die Mitte aller Modelle darunter.
@@ -30,8 +31,16 @@ public class AnchorToMesh : MonoBehaviour
     [Tooltip("An: Beim Start wird der Anker erneut zentriert.")]
     [SerializeField] private bool centerOnStart = true;
 
-    [Tooltip("An: Die seitliche Position (X im Raum des Eltern-Objekts) bleibt unveraendert, nur Hoehe und Laenge werden zentriert.")]
+    [Header("Achsen, die NICHT zentriert werden (Position bleibt wie sie ist)")]
+    [Tooltip("An: Die X-Position (im Raum des Eltern-Objekts) bleibt unveraendert.")]
     [SerializeField] private bool keepX = false;
+
+    [Tooltip("An: Die Y-Position (im Raum des Eltern-Objekts) bleibt unveraendert.")]
+    [SerializeField] private bool keepY = false;
+
+    [Tooltip("An: Die Z-Position (im Raum des Eltern-Objekts) bleibt unveraendert. " +
+             "Bei Ports: Z anlassen, wenn der Port aussen an der Oberflaeche sitzen soll.")]
+    [SerializeField] private bool keepZ = false;
 
     private void Awake()
     {
@@ -82,10 +91,16 @@ public class AnchorToMesh : MonoBehaviour
             Undo.RecordObject(transform, "Anker zentrieren");
 #endif
 
-        if (keepX && transform.parent != null)
+        if ((keepX || keepY || keepZ) && transform.parent != null)
         {
+            // Nur die Achsen zentrieren, bei denen kein "Keep" gesetzt ist.
             Vector3 l = transform.parent.InverseTransformPoint(w);
-            l.x = transform.localPosition.x;
+            Vector3 current = transform.localPosition;
+
+            if (keepX) l.x = current.x;
+            if (keepY) l.y = current.y;
+            if (keepZ) l.z = current.z;
+
             transform.localPosition = l;
         }
         else

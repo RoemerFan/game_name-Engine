@@ -100,11 +100,15 @@ public class DieselGenerator : MonoBehaviour, IPowerProducer, IInteractable, ISa
 
     private bool IsOn => machineSwitch == null || machineSwitch.IsOn;
 
+    // Verschleiss (siehe GeneratorWear): ein abgenutzter Generator bringt weniger Leistung.
+    private GeneratorWear wear;
+    private float WearFactor => wear != null ? wear.PowerFactor : 1f;
+
     // Maximale Leistung im aktuellen Betrieb.
     private float CurrentMaxKW =>
-        engineRunning ? ratedPowerKW
+        (engineRunning ? ratedPowerKW
         : crankTimer > 0f ? handPowerKW
-        : 0f;
+        : 0f) * WearFactor;
 
     // 0 = zu langsam, 1 = bei mindestens 90 % der Nenndrehzahl.
     public float RpmFactor =>
@@ -123,6 +127,7 @@ public class DieselGenerator : MonoBehaviour, IPowerProducer, IInteractable, ISa
     private void Awake()
     {
         fuel = Mathf.Clamp(startingFuel, 0f, tankCapacityLiters);
+        wear = GeneratorWear.Ensure(gameObject);
 
         // Netz-Schalter automatisch suchen, aber nie den Motor-Schalter nehmen.
         if (machineSwitch == null)
@@ -278,6 +283,9 @@ public class DieselGenerator : MonoBehaviour, IPowerProducer, IInteractable, ISa
         float load = IsOn ? Mathf.Min(requestedPowerKW, max) : 0f;
         float loadFraction = max > 0f ? load / max : 0f;
 
+        if (wear != null)
+            wear.Step(dt, engineRunning, loadFraction);
+
         if (engineRunning)
         {
             float rate = Mathf.Lerp(
@@ -386,6 +394,9 @@ public class DieselGenerator : MonoBehaviour, IPowerProducer, IInteractable, ISa
             rpm.ToString("F0"), FrequencyHz.ToString("F1"),
             deliveredPowerKW.ToString("F1"), CurrentMaxKW.ToString("F1"));
 
+        if (wear != null)
+            text += "\n" + wear.StatusText();
+
         GameSettings.DrawBoxAbove(screen, text);
     }
 
@@ -396,12 +407,20 @@ public class DieselGenerator : MonoBehaviour, IPowerProducer, IInteractable, ISa
         bag.SetFloat("fuel", fuel);
         bag.SetFloat("rpm", rpm);
         bag.SetBool("running", engineRunning);
+
+        if (wear != null)
+            wear.Save(bag);
     }
 
     public void LoadState(StateBag bag)
     {
         fuel = Mathf.Clamp(bag.GetFloat("fuel", fuel), 0f, tankCapacityLiters);
         rpm = Mathf.Max(0f, bag.GetFloat("rpm", rpm));
+
+        if (wear == null)
+            wear = GeneratorWear.Ensure(gameObject);
+
+        wear.Load(bag);
 
         // SetEngine stellt auch den Motor-Schalter passend.
         SetEngine(bag.GetBool("running", engineRunning));

@@ -14,6 +14,18 @@ public class ElectricEngine : TrainEngine
 
     public override FuelType Fuel { get { return FuelType.Electric; } }
 
+    // Elektro: das beste Drehmoment aus dem Stand.
+    protected override float StandstillAccel { get { return 1.4f; } }
+    protected override float TopSpeedAccel { get { return 0.95f; } }
+
+    // Elektro: kaum Verschleiss (die Batterie altert ohnehin).
+    public override void ConfigureWear(EngineWear w)
+    {
+        w.wearPerMinuteAtFull = 0.002f;
+        w.idleWearFactor = 0.2f;
+        w.minPowerFactor = 0.7f;
+    }
+
     public override float UseFuel(float throttle, float dt, TrainTender tender)
     {
         running = false;

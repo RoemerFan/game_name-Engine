@@ -179,5 +179,8 @@ public class SaveFileData
 
     public List<MachineRecord> machines = new List<MachineRecord>();
     public List<PipeRecord> pipes = new List<PipeRecord>();
+
+    // Kabelreste durchgebrannter Kabel (je Eintrag: machineA/portA = der Port, in dem der Rest steckt).
+    public List<PipeRecord> stubs = new List<PipeRecord>();
     public List<ItemRecord> items = new List<ItemRecord>();
 }

@@ -20,7 +20,7 @@ using UnityEngine;
 //  3. "Socket": den Anschluss der Maschine hineinziehen. Leer = der naechste freie
 //     duenne Strom-Port der Maschine wird automatisch gewaehlt.
 //  4. "Lamp Port": Port der Lampe (leer = der erste Port im Lampen-Objekt).
-public class AutoWire : MonoBehaviour
+public class AutoWire : MonoBehaviour, ISaveable
 {
     [Tooltip("Anschluss der Maschine (Port, Typ Power, Cable Size Small). Leer = naechster passender.")]
     [SerializeField] private Port socket;
@@ -38,6 +38,7 @@ public class AutoWire : MonoBehaviour
     [SerializeField, Min(0f)] private float maxSag = 0.5f;
 
     private Pipe cable;
+    private bool removedByPlayer;   // Spieler hat das Kabel abgebaut: bleibt auch nach Laden/Umplatzieren weg
     private Port wiredA;
     private Port wiredB;
 
@@ -50,6 +51,9 @@ public class AutoWire : MonoBehaviour
     public void Wire()
     {
         Unwire();
+
+        if (removedByPlayer)
+            return;
 
         Port mine = lampPort != null ? lampPort : FindOwnPort();
         Port target = socket != null ? socket : FindNearestSocket(mine);
@@ -77,10 +81,34 @@ public class AutoWire : MonoBehaviour
 
         GameObject cableObject = new GameObject("AutoCable");
         cable = cableObject.AddComponent<Pipe>();
+        cable.AutoOwner = this;
         cable.Build(mine, target, cableRadius, stubLength, cableColor, 0.4f, sagPerMeter, maxSag);
 
         // Das Kabel haengt an der Lampe: Es bewegt sich mit, wenn die Maschine versetzt wird.
         cableObject.transform.SetParent(transform, true);
+    }
+
+    // Der Spieler baut das Lampenkabel im Leitungsmodus ab (Entfernen-Taste). Die Lampe haengt danach nicht mehr
+    // im Netz; ihr Port und der Anschluss sind wieder frei und lassen sich von Hand mit einem normalen Kabel verbinden.
+    public void RemoveByPlayer()
+    {
+        removedByPlayer = true;
+        Unwire();
+    }
+
+    public void SaveState(StateBag bag)
+    {
+        bag.SetBool("removed", removedByPlayer);
+    }
+
+    public void LoadState(StateBag bag)
+    {
+        bool now = bag.GetBool("removed", false);
+
+        if (now && !removedByPlayer)
+            RemoveByPlayer();
+
+        removedByPlayer = now;
     }
 
     private void Unwire()

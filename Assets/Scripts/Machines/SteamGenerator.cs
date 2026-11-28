@@ -63,7 +63,11 @@ public class SteamGenerator : MonoBehaviour, IPortOwner, IPowerProducer, ISaveab
 
     // Leistung, die der Generator im Moment liefern koennte.
     public float AvailablePowerKW =>
-        IsOn ? ratedPowerKW * RpmFactor * supply : 0f;
+        IsOn ? EffectiveRatedKW * RpmFactor * supply : 0f;
+
+    // Verschleiss (siehe GeneratorWear): ein abgenutzter Generator bringt weniger Leistung.
+    private GeneratorWear wear;
+    private float EffectiveRatedKW => ratedPowerKW * (wear != null ? wear.PowerFactor : 1f);
 
     // Netzfrequenz folgt der Drehzahl.
     public float FrequencyHz => nominalFrequencyHz * rpm / nominalRpm;
@@ -75,6 +79,7 @@ public class SteamGenerator : MonoBehaviour, IPortOwner, IPowerProducer, ISaveab
 
     private void Awake()
     {
+        wear = GeneratorWear.Ensure(gameObject);
         if (machineSwitch == null)
             machineSwitch = GetComponentInChildren<MachineSwitch>();
     }
@@ -99,8 +104,11 @@ public class SteamGenerator : MonoBehaviour, IPortOwner, IPowerProducer, ISaveab
     {
         float dt = Time.deltaTime;
 
-        float load = Mathf.Clamp(requestedPowerKW, 0f, ratedPowerKW);
+        float load = Mathf.Clamp(requestedPowerKW, 0f, EffectiveRatedKW);
         float loadFraction = ratedPowerKW > 0f ? load / ratedPowerKW : 0f;
+
+        if (wear != null)
+            wear.Step(dt, rpm > 1f, loadFraction);
 
         // Dampfbedarf: Leerlauf plus Anteil je nach Last.
         float steamRate = Mathf.Lerp(
@@ -117,8 +125,8 @@ public class SteamGenerator : MonoBehaviour, IPortOwner, IPowerProducer, ISaveab
         supply = wanted > 0f ? got / wanted : 1f;
 
         // Ueberlast: Wird mehr verlangt als moeglich, bremst das den Laeufer.
-        float overload = ratedPowerKW > 0f
-            ? Mathf.Max(0f, requestedPowerKW / ratedPowerKW - 1f)
+        float overload = EffectiveRatedKW > 0f
+            ? Mathf.Max(0f, requestedPowerKW / EffectiveRatedKW - 1f)
             : 0f;
 
         float droop = overloadDroop * Mathf.Clamp01(overload / 0.5f);
@@ -227,6 +235,9 @@ public class SteamGenerator : MonoBehaviour, IPortOwner, IPowerProducer, ISaveab
             deliveredPowerKW.ToString("F1"), ratedPowerKW.ToString("F0"),
             requestedPowerKW.ToString("F1"));
 
+        if (wear != null)
+            text += "\n" + wear.StatusText();
+
         GameSettings.DrawBoxAbove(screen, text);
     }
 
@@ -236,11 +247,19 @@ public class SteamGenerator : MonoBehaviour, IPortOwner, IPowerProducer, ISaveab
     {
         bag.SetFloat("steam", steam);
         bag.SetFloat("rpm", rpm);
+
+        if (wear != null)
+            wear.Save(bag);
     }
 
     public void LoadState(StateBag bag)
     {
         steam = Mathf.Clamp(bag.GetFloat("steam", steam), 0f, steamCapacity);
         rpm = Mathf.Max(0f, bag.GetFloat("rpm", rpm));
+
+        if (wear == null)
+            wear = GeneratorWear.Ensure(gameObject);
+
+        wear.Load(bag);
     }
 }

@@ -118,6 +118,9 @@ public class SkyController : MonoBehaviour
 
     public static float Hour { get; private set; }
 
+    // So viele Spielstunden vergehen pro Sekunde Echtzeit (ohne Zeitraffer; 0 = Uhr steht). Grundlage fuer Fahrplaene.
+    public static float HoursPerSecond { get; private set; }
+
     // Hoehe der Sonne: 1 = Zenit, 0 = Horizont, negativ = unter dem Horizont.
     public static float SunHeight { get; private set; }
 
@@ -243,12 +246,16 @@ public class SkyController : MonoBehaviour
         if (runTime && dayLengthMinutes > 0.01f)
         {
             float speed = 24f / (dayLengthMinutes * 60f);
+            HoursPerSecond = speed;
 
             if (GameInput.Held(GameAction.TimeSkip, fastForwardKey))
                 speed *= fastForwardFactor;
 
             timeOfDay = Mathf.Repeat(timeOfDay + speed * Time.deltaTime, 24f);
         }
+
+        if (!(runTime && dayLengthMinutes > 0.01f))
+            HoursPerSecond = 0f;
 
         // Wolken ziehen mit dem Wind.
         float rad = windAngle * Mathf.Deg2Rad;

@@ -95,6 +95,17 @@ public static class GameSettings
     public const int FpsDetailed = 2;
     public const int DefaultFpsMode = FpsSimple;
 
+    public const bool DefaultAutoSaveOnMenu = true;
+
+    const string AutoSaveOnMenuKey = "Settings.AutoSaveOnMenu";
+
+    // Beim Zurueckkehren ins Hauptmenue automatisch speichern (Autospeicher-Platz). Wird gespeichert.
+    public static bool AutoSaveOnMenu
+    {
+        get { return PlayerPrefs.GetInt(AutoSaveOnMenuKey, DefaultAutoSaveOnMenu ? 1 : 0) != 0; }
+        set { PlayerPrefs.SetInt(AutoSaveOnMenuKey, value ? 1 : 0); }
+    }
+
     const string FpsModeKey = "Settings.FpsMode";
 
     static int fpsMode = -1;
@@ -201,6 +212,7 @@ public static class GameSettings
     {
         MaxFps = DefaultMaxFps;
         FpsMode = DefaultFpsMode;
+        AutoSaveOnMenu = DefaultAutoSaveOnMenu;
         TextScale = DefaultTextScale;
         Language = "de";
     }

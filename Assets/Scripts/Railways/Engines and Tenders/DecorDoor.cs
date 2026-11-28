@@ -218,6 +218,46 @@ public class DecorDoor : MonoBehaviour, IInteractable
             AudioSource.PlayClipAtPoint(clip, doorLeaf.position, soundVolume);
     }
 
+    // Hilfe gegen "doppelte" Tueren: Sucht in der ganzen Szene alle Objekte, die dasselbe Modell (Mesh) wie dieses
+    // Tuerblatt haben, listet sie in der Console auf und waehlt sie aus. Dadurch werden sie in der Hierarchy
+    // markiert (blau) und aufgeklappt. Aufruf: Rechtsklick auf den Titel von "Decor Door" im Inspector >
+    // "Doppelte Modelle finden und markieren". Am besten im Play-Modus, wenn die Tuer doppelt zu sehen ist.
+    [ContextMenu("Doppelte Modelle finden und markieren")]
+    void FindDuplicateModels()
+    {
+#if UNITY_EDITOR
+        Transform leaf = doorLeaf != null ? doorLeaf : transform;
+        MeshFilter own = leaf.GetComponentInChildren<MeshFilter>();
+
+        if (own == null || own.sharedMesh == null)
+        {
+            Debug.Log("DecorDoor: Am Tuerblatt wurde kein Mesh gefunden.", this);
+            return;
+        }
+
+        System.Collections.Generic.List<Object> found = new System.Collections.Generic.List<Object>();
+
+        foreach (MeshFilter mf in FindObjectsOfType<MeshFilter>())
+        {
+            if (mf.sharedMesh != own.sharedMesh)
+                continue;
+
+            found.Add(mf.gameObject);
+
+            string path = mf.name;
+
+            for (Transform t = mf.transform.parent; t != null; t = t.parent)
+                path = t.name + "/" + path;
+
+            Debug.Log("DecorDoor: Modell '" + own.sharedMesh.name + "' gefunden bei: " + path +
+                      (mf.transform.IsChildOf(leaf) ? "   <- das ist DIESE Tuer" : ""), mf.gameObject);
+        }
+
+        Debug.Log("DecorDoor: " + found.Count + " Objekt(e) mit dem Modell '" + own.sharedMesh.name + "'.", this);
+        UnityEditor.Selection.objects = found.ToArray();
+#endif
+    }
+
     // Im Editor: Scharnier und Achse anzeigen (Objekt markieren).
     void OnDrawGizmosSelected()
     {

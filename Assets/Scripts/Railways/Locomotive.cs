@@ -90,6 +90,9 @@ public class Locomotive : TrainCar
     public int reverser = 1;     // +1 = vorwaerts, -1 = rueckwaerts
     public bool braking;
 
+    // Wird von einem NpcTrain gefahren: kein Brennstoff, kein Verschleiss.
+    [HideInInspector] public bool npcControlled;
+
     private AudioSource hornSource;
 
     protected override void Awake()
@@ -127,6 +130,7 @@ public class Locomotive : TrainCar
         }
     }
 
+    private float pendingWear = -1f;   // geladener Verschleiss, wird gesetzt sobald der Antrieb da ist
     private TrainTender coupledTender;
     private float nextTenderSearch;
 
@@ -164,10 +168,22 @@ public class Locomotive : TrainCar
     // Ohne Antrieb: immer volle Leistung (zum Testen).
     protected virtual float UseFuel(float dt)
     {
-        if (engine == null)
+        if (engine == null || npcControlled)
             return 1f;
 
-        return engine.UseFuel(throttle, dt, ActiveTender);
+        // Verbrauch zuerst, dann Verschleiss: Ein abgenutzter Antrieb bringt weniger Leistung.
+        float fuelPower = engine.UseFuel(throttle, dt, ActiveTender);
+
+        engine.Wear.Step(dt, throttle, engine.WearRate);
+
+        // Gespeicherten Verschleiss nachtragen, sobald der Antrieb da ist.
+        if (pendingWear >= 0f)
+        {
+            engine.Wear.health = Mathf.Clamp01(pendingWear);
+            pendingWear = -1f;
+        }
+
+        return fuelPower * engine.WearPowerFactor;
     }
 
     // ---------- Bedienung ----------
@@ -388,8 +404,12 @@ public class Locomotive : TrainCar
     protected override void StepTrain(float dt)
     {
         float power = UseFuel(dt);
-        float target = throttle * power * reverser * maxSpeed;
+        float typeTop = engine != null ? engine.TopSpeedFactor : 1f;
+        float target = throttle * power * reverser * maxSpeed * typeTop;
         float massFactor = MassFactor;
+
+        // Antriebstypische Beschleunigung: Dampf/Elektro stark aus dem Stand, Diesel gleichmaessig.
+        float typeAccel = engine != null ? engine.AccelFactor(Mathf.Abs(speed) / Mathf.Max(0.1f, maxSpeed)) : 1f;
 
         if (braking)
         {
@@ -398,7 +418,7 @@ public class Locomotive : TrainCar
         }
         else if (throttle > 0.02f)
         {
-            speed = Mathf.MoveTowards(speed, target, acceleration * massFactor * Mathf.Max(throttle, 0.2f) * dt);
+            speed = Mathf.MoveTowards(speed, target, acceleration * typeAccel * massFactor * Mathf.Max(throttle, 0.2f) * dt);
         }
         else
         {
@@ -439,6 +459,8 @@ public class Locomotive : TrainCar
 
             if (!string.IsNullOrEmpty(status))
                 text = status + "\n" + text;
+
+            text = engine.Wear.StatusText() + "\n" + text;
         }
 
         text += "\n" + Loc.T("train.hint",
@@ -466,7 +488,8 @@ public class Locomotive : TrainCar
     public override string Serialize()
     {
         return "loco;" + pos.edge + ";" + F(pos.dist) + ";" + pos.dir + ";" +
-               F(speed) + ";" + F(throttle) + ";" + reverser + ";" + recipeId + ";" + NetId;
+               F(speed) + ";" + F(throttle) + ";" + reverser + ";" + recipeId + ";" + NetId + ";" +
+               F(engine != null ? engine.Wear.health : -1f);
     }
 
     public override void Deserialize(string[] s)
@@ -476,6 +499,15 @@ public class Locomotive : TrainCar
             speed = P(s[4]);
             throttle = Mathf.Clamp01(P(s[5]));
             reverser = P(s[6]) < 0f ? -1 : 1;
+        }
+
+        // Verschleiss des Antriebs (nur in neueren Spielstaenden; -1 = unbekannt).
+        if (s.Length >= 10)
+        {
+            float w = P(s[9]);
+
+            if (w >= 0f)
+                pendingWear = w;
         }
     }
 }

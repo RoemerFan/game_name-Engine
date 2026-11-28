@@ -17,7 +17,9 @@ public enum ItemKind
     Ingot = 2,  // Barren / Platte aus Metall (Metall: siehe "metal")
     Slag = 3,   // Schlacke
     Sheet = 4,  // Blech (aus dem Walzwerk)
-    Rod = 5     // Stab (aus dem Walzwerk)
+    Rod = 5,    // Stab (aus dem Walzwerk)
+    Battery = 6,   // Tragbare Batterie (siehe BatteryItem / BatteryHolder)
+    RepairKit = 7  // Wartungsset fuer Generatoren (siehe RepairKit / GeneratorWear)
 }
 
 public class ItemTag : MonoBehaviour

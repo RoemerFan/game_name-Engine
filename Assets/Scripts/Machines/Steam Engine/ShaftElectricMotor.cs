@@ -76,6 +76,10 @@ public class ShaftElectricMotor : MonoBehaviour, IPowerConsumer, IShaftDevice, I
 
     private bool IsOn { get { return machineSwitch == null || machineSwitch.IsOn; } }
 
+    // Verschleiss (siehe GeneratorWear): ein abgenutzter Motor bringt weniger Moment.
+    private GeneratorWear wear;
+    private float WearFactor { get { return wear != null ? wear.PowerFactor : 1f; } }
+
     public float Rpm { get { return rpm; } }
     public float TorqueNm { get { return torqueNow; } }
 
@@ -117,7 +121,7 @@ public class ShaftElectricMotor : MonoBehaviour, IPowerConsumer, IShaftDevice, I
         float slope = RatedTorque / Mathf.Max(1f, nominalRpm * (noLoadFactor - 1f));
         float torque = Mathf.Clamp(slope * (noLoad - r), 0f, RatedTorque * maxTorqueFactor);
 
-        return torque * supply - friction;
+        return torque * supply * WearFactor - friction;
     }
 
     public void ShaftTick(float r, float dt)
@@ -128,6 +132,9 @@ public class ShaftElectricMotor : MonoBehaviour, IPowerConsumer, IShaftDevice, I
         torqueNow = Mathf.Max(0f, ShaftTorque(rpm));
         float mechKW = torqueNow * rpm * Mathf.PI / 30f / 1000f;
         demandKW = idlePowerKW + mechKW / Mathf.Max(0.1f, efficiency);
+
+        if (wear != null)
+            wear.Step(dt, rpm > 1f && IsOn, ratedPowerKW > 0f ? mechKW / ratedPowerKW : 0f);
 
         if (rotor != null)
         {
@@ -142,6 +149,16 @@ public class ShaftElectricMotor : MonoBehaviour, IPowerConsumer, IShaftDevice, I
 
     private void Awake()
     {
+        bool hadWear = GetComponent<GeneratorWear>() != null;
+        wear = GeneratorWear.Ensure(gameObject);
+
+        // Elektromotoren verschleissen kaum.
+        if (!hadWear)
+        {
+            wear.wearPerMinuteAtRated = 0.002f;
+            wear.minPowerFactor = 0.7f;
+        }
+
         if (machineSwitch == null)
             machineSwitch = GetComponentInChildren<MachineSwitch>();
     }
@@ -186,6 +203,9 @@ public class ShaftElectricMotor : MonoBehaviour, IPowerConsumer, IShaftDevice, I
         string text = Loc.T("shaftmotor.info", status, rpm.ToString("F0"), demandKW.ToString("F1"),
             torqueNow.ToString("F0"), (RatedTorque * maxTorqueFactor).ToString("F0"));
 
+        if (wear != null)
+            text += "\n" + wear.StatusText();
+
         GameSettings.DrawBoxAbove(screen, text);
     }
 
@@ -194,10 +214,18 @@ public class ShaftElectricMotor : MonoBehaviour, IPowerConsumer, IShaftDevice, I
     public void SaveState(StateBag bag)
     {
         bag.SetFloat("rpm", rpm);
+
+        if (wear != null)
+            wear.Save(bag);
     }
 
     public void LoadState(StateBag bag)
     {
         rpm = Mathf.Max(0f, bag.GetFloat("rpm", rpm));
+
+        if (wear == null)
+            wear = GeneratorWear.Ensure(gameObject);
+
+        wear.Load(bag);
     }
 }

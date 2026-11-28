@@ -69,9 +69,13 @@ public class ShaftGenerator : MonoBehaviour, IPowerProducer, IShaftDevice, ISave
 
     // ---------- IPowerProducer ----------
 
+    // Verschleiss (siehe GeneratorWear): ein abgenutzter Generator bringt weniger Leistung.
+    private GeneratorWear wear;
+    private float EffectiveRatedKW { get { return ratedPowerKW * (wear != null ? wear.PowerFactor : 1f); } }
+
     public float AvailablePowerKW
     {
-        get { return IsOn ? ratedPowerKW * RpmFactor : 0f; }
+        get { return IsOn ? EffectiveRatedKW * RpmFactor : 0f; }
     }
 
     public float FrequencyHz
@@ -109,8 +113,11 @@ public class ShaftGenerator : MonoBehaviour, IPowerProducer, IShaftDevice, ISave
     {
         rpm = r;
 
-        float load = Mathf.Clamp(requestedPowerKW, 0f, ratedPowerKW);
+        float load = Mathf.Clamp(requestedPowerKW, 0f, EffectiveRatedKW);
         deliveredPowerKW = IsOn ? load * RpmFactor : 0f;
+
+        if (wear != null)
+            wear.Step(dt, rpm > 1f, ratedPowerKW > 0f ? load / ratedPowerKW : 0f);
 
         if (rotor != null)
         {
@@ -125,6 +132,7 @@ public class ShaftGenerator : MonoBehaviour, IPowerProducer, IShaftDevice, ISave
 
     private void Awake()
     {
+        wear = GeneratorWear.Ensure(gameObject);
         if (machineSwitch == null)
             machineSwitch = GetComponentInChildren<MachineSwitch>();
     }
@@ -175,6 +183,9 @@ public class ShaftGenerator : MonoBehaviour, IPowerProducer, IShaftDevice, ISave
             deliveredPowerKW.ToString("F1"), ratedPowerKW.ToString("F0"),
             requestedPowerKW.ToString("F1"));
 
+        if (wear != null)
+            text += "\n" + wear.StatusText();
+
         GameSettings.DrawBoxAbove(screen, text);
     }
 
@@ -183,10 +194,18 @@ public class ShaftGenerator : MonoBehaviour, IPowerProducer, IShaftDevice, ISave
     public void SaveState(StateBag bag)
     {
         bag.SetFloat("rpm", rpm);
+
+        if (wear != null)
+            wear.Save(bag);
     }
 
     public void LoadState(StateBag bag)
     {
         rpm = Mathf.Max(0f, bag.GetFloat("rpm", rpm));
+
+        if (wear == null)
+            wear = GeneratorWear.Ensure(gameObject);
+
+        wear.Load(bag);
     }
 }

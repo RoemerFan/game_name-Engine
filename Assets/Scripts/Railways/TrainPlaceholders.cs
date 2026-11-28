@@ -189,6 +189,24 @@ public static class TrainPlaceholders
         Port waterPort = waterIn.AddComponent<Port>();
         waterPort.Configure(PortMedium.Water, PortDirection.Input, 5f);
 
+        // Dampf-Ausgang des Kessels (Port, Dampf, Ausgang): Hier geht eine Leitung zu anderen Geraeten, die mit Dampf
+        // laufen (Pfeife, Pumpe, Generator ...). Der Kessel gibt Dampf ab, solange Druck da ist. Eigene Modelle
+        // setzen einen Port (Stoff Steam, Richtung Output) irgendwo unter den Kessel.
+        Prim(PrimitiveType.Cylinder, "DampfStutzen", t,
+             new Vector3(-0.5f, 1.0f, 0.4f), new Vector3(0f, 0f, 90f), new Vector3(0.14f, 0.08f, 0.14f), grey, false);
+
+        GameObject steamOut = new GameObject("KesselDampfPort");
+        steamOut.transform.SetParent(t, false);
+        steamOut.transform.localPosition = new Vector3(-0.58f, 1.0f, 0.4f);
+        steamOut.transform.localRotation = Quaternion.LookRotation(Vector3.left);
+
+        SphereCollider steamCol = steamOut.AddComponent<SphereCollider>();
+        steamCol.isTrigger = true;
+        steamCol.radius = 0.22f;
+
+        Port steamPort = steamOut.AddComponent<Port>();
+        steamPort.Configure(PortMedium.Steam, PortDirection.Output, 5f);
+
         BuildFirebox(engine, boiler);
 
         // Feuerklappe: Kohle, die man hier hineinwirft oder davor ablegt, kommt ins Feuer.

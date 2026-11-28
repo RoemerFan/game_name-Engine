@@ -69,12 +69,40 @@ public abstract class TrainCar : MonoBehaviour
     public Vector3 riderOffset = new Vector3(0f, 1.2f, -0.7f);
     public Vector3 riderHalfExtents = new Vector3(0.9f, 1.2f, 2.8f);
 
+    [Tooltip("An: Im Editor wird der Mitfahr-Bereich als gruene Box angezeigt (Scene-Ansicht, Gizmos muessen an sein). " +
+             "So siehst du, wo man mitfaehrt und wo die Taste zum Festhalten (TrainRiderLock) gilt.")]
+    public bool showRiderZone = true;
+
+    // Mitfahr-Bereich im Editor anzeigen. Er gilt in echten Metern (die Skalierung des Fahrzeugs wird ignoriert),
+    // gedreht wie das Fahrzeug.
+    void OnDrawGizmos()
+    {
+        if (!showRiderZone)
+            return;
+
+        Gizmos.matrix = Matrix4x4.TRS(transform.position + transform.rotation * riderOffset, transform.rotation, Vector3.one);
+
+        Gizmos.color = new Color(0.2f, 1f, 0.3f, 0.12f);
+        Gizmos.DrawCube(Vector3.zero, riderHalfExtents * 2f);
+
+        Gizmos.color = new Color(0.2f, 1f, 0.3f, 1f);
+        Gizmos.DrawWireCube(Vector3.zero, riderHalfExtents * 2f);
+
+        // Pfeil nach vorn (blaue Z-Achse), damit man die Fahrtrichtung erkennt.
+        Gizmos.DrawLine(new Vector3(0f, 0f, riderHalfExtents.z), new Vector3(0f, 0f, riderHalfExtents.z + 0.5f));
+
+        Gizmos.matrix = Matrix4x4.identity;
+    }
+
     // Position auf dem Gleis und Geschwindigkeit (m/s, positiv = nach vorne).
     [HideInInspector] public TrackPos pos;
     [HideInInspector] public float speed;
 
     // Nummer des Fahrzeugs (bei allen Spielern gleich; 0 = keine). Wird vom TrackManager vergeben.
     [HideInInspector] public int NetId;
+
+    // Gehoert zu einem Computer-Zug (NPC): wird nicht gespeichert.
+    [HideInInspector] public bool IsNpc;
 
     // Mitspieler: so viele Meter liegt die eigene Position gegenueber dem Host zurueck/vorn
     // (wird weich ausgeglichen).

@@ -44,7 +44,8 @@ public enum NetCommandType : byte
     TrackShaft = 27,       // Entladeschacht in ein Gleis bauen
     TrackShaftRemove = 28, // Entladeschacht entfernen
     HoseAction = 29,       // Schlauch: nehmen, ablegen, anschliessen, abziehen
-    MineDeposit = 30       // Dorfmine foerdert aus einem Vorkommen (Grube und Rampe wachsen)
+    MineDeposit = 30,      // Dorfmine foerdert aus einem Vorkommen (Grube und Rampe wachsen)
+    PipeBurn = 31          // Kabel brennt durch (bleibt als zwei Reste an den Steckern haengen)
 }
 
 // Ein Kommando. Es werden immer alle Felder uebertragen (klein genug);
@@ -119,6 +120,11 @@ public class NetCommand
     public static NetCommand PipeRemove(int id, int port)
     {
         return new NetCommand { type = NetCommandType.PipeRemove, idA = id, portA = port };
+    }
+
+    public static NetCommand PipeBurn(int id, int port)
+    {
+        return new NetCommand { type = NetCommandType.PipeBurn, idA = id, portA = port };
     }
 
     public static NetCommand Dig(Vector3 center, float radius)

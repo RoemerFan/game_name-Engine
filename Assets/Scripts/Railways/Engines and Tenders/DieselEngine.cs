@@ -17,6 +17,19 @@ public class DieselEngine : TrainEngine
 
     public override FuelType Fuel { get { return FuelType.Diesel; } }
 
+    // Diesel: gleichmaessig stark, die hoechste Dauergeschwindigkeit.
+    protected override float StandstillAccel { get { return 1f; } }
+    protected override float TopSpeedAccel { get { return 1.05f; } }
+    protected override float TypeTopSpeed { get { return 1.1f; } }
+
+    // Diesel: mittlerer Verschleiss (Oel, Filter).
+    public override void ConfigureWear(EngineWear w)
+    {
+        w.wearPerMinuteAtFull = 0.005f;
+        w.idleWearFactor = 0.25f;
+        w.minPowerFactor = 0.6f;
+    }
+
     public override float UseFuel(float throttle, float dt, TrainTender tender)
     {
         running = false;

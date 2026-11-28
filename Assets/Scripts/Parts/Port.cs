@@ -77,6 +77,17 @@ public class Port : MonoBehaviour
              "kleine Geraete (Lampen). Nur gleiche Staerken lassen sich verbinden.")]
     [SerializeField] private PortCableSize cableSize = PortCableSize.Normal;
 
+    [Header("Steckdose / Stecker anzeigen (nur Strom-Ports)")]
+    [Tooltip("Groesse der Steckdose und des Steckers. 1 = Standard, 2 = doppelt so gross, 0,5 = halb so gross.")]
+    [SerializeField, Min(0.05f)] private float plugScale = 1f;
+
+    [Tooltip("Verschiebt Steckdose und Stecker in Metern (X rechts, Y oben, Z = Richtung des Ports). " +
+             "Z positiv schiebt sie aus dem Modell heraus, falls sie darin versteckt sind.")]
+    [SerializeField] private Vector3 plugOffset = Vector3.zero;
+
+    [Tooltip("An: An diesem Port werden keine Steckdose und kein Stecker angezeigt (das Kabel funktioniert trotzdem).")]
+    [SerializeField] private bool hidePlugVisual = false;
+
     [Tooltip("Nur fuer Ausgaenge: maximale Menge pro Sekunde.")]
     [SerializeField] private float maxFlowPerSecond = 5f;
 
@@ -101,9 +112,23 @@ public class Port : MonoBehaviour
             : direction;
     // Kabelstaerke (nur bei Strom-Ports von Bedeutung).
     public PortCableSize CableSize => cableSize;
+    public float PlugScale => plugScale;
+    public Vector3 PlugOffset => plugOffset;
+    public bool HidePlugVisual => hidePlugVisual;
     public IPortOwner Owner => owner;
     public Port Connected { get; private set; }
-    public bool IsConnected => Connected != null;
+    // Belegt = ein Kabel steckt, ODER ein durchgebrannter Kabelrest steckt noch im Port.
+    public bool IsConnected => Connected != null || Stub != null;
+
+    // Kabelrest eines durchgebrannten Kabels (siehe Pipe.Burn). Der Port bleibt belegt,
+    // bis der Spieler den Rest im Leitungsmodus entfernt.
+    public Pipe Stub { get; set; }
+
+    public void ReleaseStub()
+    {
+        Stub = null;
+        ConnectionVersion++;
+    }
 
     // Maximale Menge pro Sekunde (nur Ausgaenge). Fuer Ports, die per Skript angelegt werden (z. B. Schlauchduese).
     public float MaxFlowPerSecond
@@ -118,6 +143,12 @@ public class Port : MonoBehaviour
         medium = newMedium;
         direction = newDirection;
         maxFlowPerSecond = newMaxFlow;
+    }
+
+    // Stellt die Kabelstaerke per Skript ein (fuer Ports, die zur Laufzeit entstehen).
+    public void SetCableSize(PortCableSize size)
+    {
+        cableSize = size;
     }
 
     // Das Kabel, das an diesem Power-Port haengt (vom PipeBuilder gesetzt).
@@ -251,7 +282,7 @@ public class Port : MonoBehaviour
             || other == this
             || IsConnected
             || other.IsConnected
-            || transform.root == other.transform.root)
+            || (IsSameMachine(other) && !IsAutoWireLampPort() && !other.IsAutoWireLampPort()))
             return false;
 
         PortMedium mine = Medium;
@@ -310,7 +341,52 @@ public class Port : MonoBehaviour
         a.Connected = b;
         b.Connected = a;
         ConnectionVersion++;
+
+        // Wird der Port einer automatisch verkabelten Lampe von Hand belegt, loest sich
+        // die automatische Verbindung (die Lampe haengt dann nur noch am neuen Kabel).
+        if (!force)
+        {
+            AutoWire wa = a.GetComponentInParent<AutoWire>();
+            AutoWire wb = b.GetComponentInParent<AutoWire>();
+
+            if (wa != null)
+                wa.RemoveByPlayer();
+
+            if (wb != null && wb != wa)
+                wb.RemoveByPlayer();
+        }
+
         return true;
+    }
+
+    // Gehoeren beide Ports zur selben Maschine? Nur dann ist eine Verbindung sinnlos.
+    // Frueher zaehlte schon dasselbe Wurzel-Objekt (Szene/Zug) als "selbe Maschine";
+    // dadurch liessen sich zwei im Editor platzierte Inline Devices nicht verbinden.
+    private bool IsSameMachine(Port other)
+    {
+        if (transform.root != other.transform.root)
+            return false;
+
+        // Geschwister-Ports (z. B. Port_In und Port_Out eines Geraets) = dasselbe Geraet.
+        if (transform.parent == other.transform.parent)
+            return true;
+
+        // Derselbe Besitzer zaehlt nur, wenn er nicht einfach das Wurzel-Objekt ist
+        // (sonst waeren alle Geraete auf einem Fahrzeug "dieselbe Maschine").
+        Component a = owner as Component;
+        Component b = other.owner as Component;
+
+        if (a != null && a == b && a.transform != a.transform.root)
+            return true;
+
+        return false;
+    }
+
+    // Gehoert dieser Port zu einer Lampe/einem Geraet mit AutoWire?
+    // Dann darf er auch mit Ports derselben Maschine verbunden werden.
+    private bool IsAutoWireLampPort()
+    {
+        return GetComponentInParent<AutoWire>() != null;
     }
 
     public void Disconnect()
@@ -334,6 +410,33 @@ public class Port : MonoBehaviour
         Disconnect();
     }
 
+    // Kreis um die Z-Achse in der Ebene z (im aktuellen Gizmos.matrix-Raum).
+    private static void DrawCircle(float z, float radius)
+    {
+        const int steps = 24;
+        Vector3 previous = new Vector3(radius, 0f, z);
+
+        for (int i = 1; i <= steps; i++)
+        {
+            float a = i * Mathf.PI * 2f / steps;
+            Vector3 next = new Vector3(Mathf.Cos(a) * radius, Mathf.Sin(a) * radius, z);
+            Gizmos.DrawLine(previous, next);
+            previous = next;
+        }
+    }
+
+    // Laengslinien eines Zylinders zwischen z0 und z1.
+    private static void DrawCylinderLines(float z0, float z1, float radius, int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            float a = i * Mathf.PI * 2f / count;
+            float x = Mathf.Cos(a) * radius;
+            float y = Mathf.Sin(a) * radius;
+            Gizmos.DrawLine(new Vector3(x, y, z0), new Vector3(x, y, z1));
+        }
+    }
+
     private void OnDrawGizmos()
     {
         switch (medium)
@@ -352,7 +455,54 @@ public class Port : MonoBehaviour
                 break;
         }
 
-        Gizmos.DrawSphere(transform.position, 0.08f);
+        if (medium == PortMedium.Power)
+        {
+            // Strom-Ports: Die Kugel ist nur noch ein blasser Punkt. Dafuer zeigt ein durchsichtiger Zylinder die
+            // ECHTE Groesse und Richtung des Steckers (samt Skalierung der Objekte darueber) und eine Scheibe die der Steckdose.
+            Color baseColor = Gizmos.color;
+
+            Color faint = baseColor;
+            faint.a = 0.15f;
+            Gizmos.color = faint;
+            Gizmos.DrawSphere(transform.position, 0.04f);
+
+            float s = cableSize == PortCableSize.Small ? 0.45f : 1f;
+
+            // Stecker und Steckdose haben ihre echte Groesse in Metern (Skalierung der Eltern wird ausgeglichen).
+            s *= plugScale;
+            Gizmos.matrix = Matrix4x4.TRS(transform.position + transform.rotation * plugOffset, transform.rotation, Vector3.one * s);
+
+            // Alles wird mit Linien gezeichnet (keine Unity-Standardmeshes), damit die Masse GENAU denen der Anzeige im Spiel entsprechen.
+            // Steckdose (freier Anschluss): flache Scheibe, mehrere Ringe fuellen sie auf.
+            float plateR = PowerPlugVisual.SocketRadius;
+            float plateH = PowerPlugVisual.SocketHeight;
+
+            Gizmos.color = baseColor;
+
+            for (int ring = 1; ring <= 4; ring++)
+            {
+                float r = plateR * ring / 4f;
+                DrawCircle(0f, r);
+                DrawCircle(plateH, r);
+            }
+
+            DrawCylinderLines(0f, plateH, plateR, 8);
+
+            // Stecker (belegter Anschluss): nur blasses Drahtgitter.
+            Color wire = baseColor;
+            wire.a = 0.45f;
+            Gizmos.color = wire;
+
+            DrawCircle(0f, PowerPlugVisual.PlugRadius);
+            DrawCircle(PowerPlugVisual.PlugLength, PowerPlugVisual.PlugRadius);
+            DrawCylinderLines(0f, PowerPlugVisual.PlugLength, PowerPlugVisual.PlugRadius, 6);
+
+            Gizmos.matrix = Matrix4x4.identity;
+        }
+        else
+        {
+            Gizmos.DrawSphere(transform.position, 0.08f);
+        }
 
         Gizmos.DrawLine(
             transform.position,

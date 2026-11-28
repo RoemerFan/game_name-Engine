@@ -12,6 +12,9 @@ public class VillageState
     // Lagerbestand pro Ware (nur Waren, die das Dorf herstellt oder braucht).
     public Dictionary<string, float> stock = new Dictionary<string, float>();
 
+    // Wartende Fahrgaeste am Bahnhof (waechst mit der Dorfgroesse; Personenzuege nehmen sie mit). Wird nicht gespeichert.
+    public float passengers;
+
     // Bis zu diesem Spielzeitpunkt (Sekunden) wurde das Lager nachgerechnet.
     public double lastSim;
 }

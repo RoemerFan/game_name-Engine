@@ -47,6 +47,9 @@ public class SettingsMenu : MonoBehaviour
     private GUIStyle headStyle;
     private float contentWidth = 480f;
     private Vector2 saveScroll;
+    // 0 = keine Rueckfrage, 1 = erste Frage, 2 = zweite Frage (Hauptmenue)
+    private int menuConfirm;
+    private Vector2 generalScroll;   // Seite "Allgemein": scrollt, damit die unteren Knoepfe nie abgeschnitten werden
 
     // Mehrspieler-Seite
     private string netName;
@@ -136,6 +139,7 @@ public class SettingsMenu : MonoBehaviour
     void Close()
     {
         isOpen = false;
+        menuConfirm = 0;
         listenColumn = -1;
 
         Cursor.lockState = CursorLockMode.Locked;
@@ -698,8 +702,61 @@ public class SettingsMenu : MonoBehaviour
     }
 
     // Inhalt des Menues. Weitere Einstellungen hier unten ergaenzen.
+    // Zweifache Rueckfrage vor dem Zurueckkehren ins Hauptmenue.
+    void DrawMenuConfirm()
+    {
+        GUILayout.Label(Loc.T("settings.title"), titleStyle);
+        GUILayout.Space(16f);
+
+        GUIStyle wrap = new GUIStyle(labelStyle);
+        wrap.wordWrap = true;
+
+        bool saves = GameSettings.AutoSaveOnMenu;
+
+        if (menuConfirm == 1)
+        {
+            GUILayout.Label(Loc.T("mainmenu.confirm1"), wrap);
+        }
+        else
+        {
+            GUILayout.Label(Loc.T(saves ? "mainmenu.confirm2.saved" : "mainmenu.confirm2.unsaved"), wrap);
+        }
+
+        GUILayout.FlexibleSpace();
+
+        GUILayout.BeginHorizontal();
+
+        if (MenuNav.Button(Loc.T("mainmenu.confirm.no"), buttonStyle))
+            menuConfirm = 0;
+
+        if (MenuNav.Button(Loc.T(menuConfirm == 1 ? "mainmenu.confirm.yes" : "mainmenu.confirm.reallyyes"), buttonStyle))
+        {
+            if (menuConfirm == 1)
+            {
+                menuConfirm = 2;
+            }
+            else
+            {
+                // Erst automatisch speichern (wenn gewuenscht), dann zurueck ins Hauptmenue.
+                if (GameSettings.AutoSaveOnMenu)
+                    SaveSystem.AutoSaveNow();
+
+                Close();
+                MainMenu.Show();
+            }
+        }
+
+        GUILayout.EndHorizontal();
+    }
+
     void DrawContent()
     {
+        if (menuConfirm > 0)
+        {
+            DrawMenuConfirm();
+            return;
+        }
+
         GUILayout.Label(Loc.T("settings.title"), titleStyle);
         GUILayout.Space(8f);
 
@@ -741,6 +798,9 @@ public class SettingsMenu : MonoBehaviour
             DrawKeys();
             return;
         }
+
+        // Alles bis zur vorschau scrollt; die Knoepfe unten (Zuruecksetzen / Hauptmenue / Schliessen) bleiben fest sichtbar.
+        generalScroll = GUILayout.BeginScrollView(generalScroll);
 
         // ----- Sprache -----
         GUILayout.Label(Loc.T("settings.language"), labelStyle);
@@ -834,6 +894,15 @@ public class SettingsMenu : MonoBehaviour
 
         GUILayout.Space(10f);
 
+        // ----- Automatisch speichern beim Zurueckkehren ins Hauptmenue -----
+        bool autoSaveMenu = GameSettings.AutoSaveOnMenu;
+        bool newAutoSaveMenu = MenuNav.Toggle(autoSaveMenu, Loc.T("settings.autosavemenu"), buttonStyle);
+
+        if (newAutoSaveMenu != autoSaveMenu)
+            GameSettings.AutoSaveOnMenu = newAutoSaveMenu;
+
+        GUILayout.Space(10f);
+
         // ----- FPS-Anzeige (oben rechts) -----
         GUILayout.Label(Loc.T("settings.fps"), labelStyle);
 
@@ -860,7 +929,9 @@ public class SettingsMenu : MonoBehaviour
         GUILayout.Label(Loc.T("settings.preview"), labelStyle);
         GUILayout.Box(Loc.T("settings.preview.text"), GameSettings.Box(false));
 
-        GUILayout.FlexibleSpace();
+        GUILayout.EndScrollView();
+
+        GUILayout.Space(6f);
 
         // ----- Unten -----
         GUILayout.BeginHorizontal();
@@ -870,10 +941,7 @@ public class SettingsMenu : MonoBehaviour
 
         // Zurueck zum Hauptmenue (nur, wenn eines in der Szene ist).
         if (MainMenu.Exists && MenuNav.Button(Loc.T("mainmenu.tomenu"), buttonStyle))
-        {
-            Close();
-            MainMenu.Show();
-        }
+            menuConfirm = 1;
 
         if (MenuNav.Button(Loc.T("settings.close"), buttonStyle))
             Close();

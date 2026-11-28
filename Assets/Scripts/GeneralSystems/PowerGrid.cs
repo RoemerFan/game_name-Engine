@@ -158,8 +158,26 @@ public class PowerGrid : MonoBehaviour
         public float subtree;
     }
 
+    // Ein Kurzschluss: Stromkreis aus Kabeln, der eine Quelle (Generator, Batterie) mit sich
+    // selbst verbindet, ohne dass ein Verbraucher dazwischen haengt.
+    private class ShortLoop
+    {
+        public readonly List<Pipe> cables = new List<Pipe>();
+        public readonly List<IPowerGate> gates = new List<IPowerGate>();
+        public readonly List<Component> sources = new List<Component>();
+    }
+
+    // Kabel, das im Netz eine Schleife schliesst (Zwischenspeicher fuer die Erkennung).
+    private class LoopEdge
+    {
+        public Device a;
+        public Device b;
+        public Pipe cable;
+    }
+
     private class Island
     {
+        public readonly List<ShortLoop> shorts = new List<ShortLoop>();
         public readonly List<Device> devices = new List<Device>();
         public float lastShedTime = -999f;
         public float capacity;
@@ -639,6 +657,7 @@ public class PowerGrid : MonoBehaviour
                 continue;
 
             Island island = new Island();
+            List<LoopEdge> loopEdges = new List<LoopEdge>();
             queue.Enqueue(start);
 
             while (queue.Count > 0)
@@ -661,7 +680,27 @@ public class PowerGrid : MonoBehaviour
                         continue;
 
                     if (!visited.Add(other))
+                    {
+                        // Schon besucht: Ist das ein Kabel, das nicht zum Baum gehoert, schliesst es eine Schleife.
+                        // (Auch ein Kabel zwischen zwei Anschluessen desselben Geraets.)
+                        Pipe loopCable = port.Cable;
+
+                        if (loopCable != null && loopCable != current.parentCable && loopCable != other.parentCable)
+                        {
+                            bool known = false;
+
+                            foreach (LoopEdge e in loopEdges)
+                            {
+                                if (e.cable == loopCable)
+                                    known = true;
+                            }
+
+                            if (!known)
+                                loopEdges.Add(new LoopEdge { a = current, b = other, cable = loopCable });
+                        }
+
                         continue;
+                    }
 
                     other.parent = current;
                     other.parentCable = port.Cable;
@@ -688,7 +727,112 @@ public class PowerGrid : MonoBehaviour
                 }
             }
 
+            foreach (LoopEdge edge in loopEdges)
+                FindShort(island, edge);
+
             islands.Add(island);
+        }
+    }
+
+    // Prueft eine Schleife: Gibt es dort eine Quelle, aber keinen Verbraucher, ist es ein Kurzschluss.
+    private void FindShort(Island island, LoopEdge edge)
+    {
+        // Wege von beiden Enden hoch zur gemeinsamen Wurzel der Schleife.
+        List<Device> chainA = new List<Device>();
+
+        for (Device d = edge.a; d != null; d = d.parent)
+            chainA.Add(d);
+
+        List<Device> chainB = new List<Device>();
+        Device common = null;
+
+        for (Device d = edge.b; d != null; d = d.parent)
+        {
+            if (chainA.Contains(d))
+            {
+                common = d;
+                break;
+            }
+
+            chainB.Add(d);
+        }
+
+        if (common == null)
+            return;
+
+        List<Device> loopDevices = new List<Device>();
+        ShortLoop loop = new ShortLoop();
+        loop.cables.Add(edge.cable);
+
+        foreach (Device d in chainA)
+        {
+            loopDevices.Add(d);
+
+            if (d == common)
+                break;
+
+            if (d.parentCable != null)
+                loop.cables.Add(d.parentCable);
+        }
+
+        foreach (Device d in chainB)
+        {
+            loopDevices.Add(d);
+
+            if (d.parentCable != null)
+                loop.cables.Add(d.parentCable);
+        }
+
+        bool hasSource = false;
+
+        foreach (Device d in loopDevices)
+        {
+            // Ein Verbraucher im Kreis begrenzt den Strom: kein Kurzschluss.
+            if (d.consumer != null)
+                return;
+
+            if (d.producer != null || d.storage != null)
+            {
+                hasSource = true;
+                loop.sources.Add(d.component);
+            }
+
+            if (d.gate != null)
+                loop.gates.Add(d.gate);
+        }
+
+        if (!hasSource)
+            return;
+
+        island.shorts.Add(loop);
+        LogEvent(Loc.T("grid.event.short", loop.cables.Count.ToString()), 2);
+    }
+
+    // Ein Kurzschluss belastet alle Kabel und Sicherungen im Kreis weit ueber ihre Grenze.
+    private void ApplyShorts(Island g)
+    {
+        foreach (ShortLoop loop in g.shorts)
+        {
+            foreach (Pipe cable in loop.cables)
+            {
+                if (cable != null)
+                    cable.ReportShort();
+            }
+
+            foreach (IPowerGate gate in loop.gates)
+                gate.ReportFlow(100000f);
+
+            // Generatoren im Kurzschluss: Verschleiss und Funken (siehe GeneratorWear).
+            foreach (Component source in loop.sources)
+            {
+                if (source == null)
+                    continue;
+
+                GeneratorWear w = source.GetComponent<GeneratorWear>();
+
+                if (w != null)
+                    w.ReportShort();
+            }
         }
     }
 
@@ -732,6 +876,7 @@ public class PowerGrid : MonoBehaviour
 
         Dispatch(g, now);
         ComputeFlows(g, now);
+        ApplyShorts(g);
     }
 
     // Summiert Erzeugung, Last und Frequenz.

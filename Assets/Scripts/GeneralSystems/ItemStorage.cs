@@ -283,6 +283,24 @@ public class ItemStorage : MonoBehaviour, ISaveable
         return index >= 0 && index < list.Length ? list[index] : null;
     }
 
+    // Eine Maschine (z. B. der Kessel mit seinem Russ) legt ein Stueck ins Lager.
+    // Nur Host bzw. Einzelspiel aufrufen. Online laeuft es als Kommando, damit alle Spieler es sehen.
+    public void AddFromMachine(string prefabName, ItemKind kind, string metal, float mass)
+    {
+        if (NetSync.IsClient || IsFull)
+            return;
+
+        int domain, id, index;
+
+        if (NetSync.IsOnline && Describe(out domain, out id, out index))
+        {
+            NetSync.Submit(NetCommand.StoreAdd(domain, id, index, prefabName, metal ?? "", (int)kind, mass));
+            return;
+        }
+
+        ExecuteAdd(prefabName, kind, metal, mass, false);
+    }
+
     // AUS DEM KOMMANDO: legt ein Stueck oben auf den Haufen.
     public void ExecuteAdd(string prefabName, ItemKind kind, string metal, float mass, bool fromLocalCommand)
     {

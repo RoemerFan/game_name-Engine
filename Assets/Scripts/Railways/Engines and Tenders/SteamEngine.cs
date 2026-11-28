@@ -24,6 +24,28 @@ public class SteamEngine : TrainEngine
 
     public override FuelType Fuel { get { return FuelType.Coal; } }
 
+    // Dampf: kraeftiges Anfahrmoment, wird bei hoher Geschwindigkeit schwaecher.
+    protected override float StandstillAccel { get { return 1.25f; } }
+    protected override float TopSpeedAccel { get { return 0.85f; } }
+
+    [Header("Verschleiss")]
+    [Tooltip("Wie stark Russ im Kessel den Verschleiss erhoeht: 1,5 = bei vollem Russ-Speicher 2,5-faches Tempo. " +
+             "Russ regelmaessig entleeren (Pumpe oder Stuecke herausholen) schont den Antrieb.")]
+    [Min(0f)] public float sootWearPenalty = 1.5f;
+
+    public override float WearRate
+    {
+        get { return boiler != null ? 1f + sootWearPenalty * boiler.Soot01 : 1f; }
+    }
+
+    // Dampf braucht am meisten Pflege (Kessel, Ruﬂ): verschleisst am schnellsten.
+    public override void ConfigureWear(EngineWear w)
+    {
+        w.wearPerMinuteAtFull = 0.008f;
+        w.idleWearFactor = 0.3f;
+        w.minPowerFactor = 0.5f;
+    }
+
     void Awake()
     {
         if (boiler == null)

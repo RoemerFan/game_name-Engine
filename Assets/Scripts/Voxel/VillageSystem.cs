@@ -65,12 +65,37 @@ public class VillagePart
     public int variant;       // Zufallszahl fuer die Prefab-Auswahl
     public string good;       // nur bei Minen (PartMine): welche Ware dort gefoerdert wird
     public bool groundPrepared;   // nur bei Minen: Boden wurde schon eingeebnet
+    public bool ownHeight;        // Teil steht auf eigener Hoehe (pos.y) statt auf dem Dorfniveau (Minen-Haltestelle)
+}
+
+// Haltestelle an einer Dorfmine: ein kurzes Gleis mit Bahnsteig neben der Verladestation.
+// Das Gleis verlaeuft von stopA (Grubenseite, Sackgasse) nach stopB (Dorfseite). An stopB schliesst die
+// Strecke zum Bahnhof des Dorfes an.
+public class MineStop
+{
+    public string key;            // eindeutig pro Mine (Ware + Vorkommen), nur Buchstaben/Ziffern
+    public string good;           // Ware der Mine (Coal, IronOre)
+    public Vector3 stopA, stopB;
 }
 
 // Der komplette, aus dem Seed berechnete Plan eines Dorfes.
+// Wie viele Doerfer entstehen?
+public enum VillageMode
+{
+    Infinite,   // theoretisch unendlich viele Doerfer (Zufall pro Region)
+    Limited     // wenige Doerfer in einem Umkreis um das Startdorf
+}
+
 public class VillagePlan
 {
     public int id;
+    public bool isStart;        // Startdorf (hier beginnt der Spieler)
+    public bool isOutpost;      // kleine Siedlung (Stadtteil) bei einer weit entfernten Mine
+    public bool forceStation;   // bekommt immer einen Bahnhof
+    public bool hasLoop;        // Stationsgleis hat ein zweites Gleis als Umgehung (Ausweichgleis)
+    public Vector3 loopSide;    // Richtung (waagerecht, Einheitsvektor) vom Stationsgleis zum Ausweichgleis
+    public float loopSpacing;   // Abstand der beiden Gleise (Meter)
+    public Vector3 playerStart; // Startpunkt des Spielers (nur im Startdorf benutzt), auf der Hauptstrasse
     public string name;
     public Vector3 center;     // Mitte (y = Niveau des Dorfes)
     public float yaw;          // Richtung der Hauptstrasse
@@ -90,6 +115,9 @@ public class VillagePlan
     public bool hasStop;
     public Vector3 stopA, stopB;
     public float stopYaw;
+
+    // Haltestellen der Dorfminen (entstehen zusammen mit der Verladestation).
+    public List<MineStop> mineStops = new List<MineStop>();
 
     // Erstes Teil mit diesem Typ-Namen (z. B. "Station"); null = gibt es in diesem Dorf nicht.
     public VillagePart FindPart(string typeName)
@@ -127,6 +155,7 @@ public class VillageSystem : MonoBehaviour
     public const int PartSign = -2;
     public const int PartPlatform = -3;   // Bahnsteig am Bahnhof (Platzhalter)
     public const int PartMine = -5;       // Verladestation einer Mine (Tagebau)
+    public const int PartBoard = -6;      // Anzeigetafel mit Uhr am Bahnsteig
     public const int PartRailBed = -4;    // nur Gelaende-Einebnung fuer das Stationsgleis (kein Objekt)
 
     [Header("Verteilung")]
@@ -139,6 +168,38 @@ public class VillageSystem : MonoBehaviour
     public float minDistanceFromSpawn = 30f;
     [Tooltip("Hoechster erlaubter Hoehenunterschied am Dorfplatz (Meter). Zu huegelige Stellen bekommen kein Dorf.")]
     public float maxHeightRange = 4f;
+
+    [Header("Dorf-Modus")]
+    [Tooltip("Infinite: theoretisch unendlich viele Doerfer. Limited: nur wenige Doerfer in einem Umkreis um das Startdorf.")]
+    public VillageMode mode = VillageMode.Infinite;
+    [Tooltip("Der Spieler beginnt in einem Dorf (das Startdorf liegt in der Mitte des Startpunkts und hat immer einen Bahnhof). " +
+             "Achtung: Verschiebt das Dorf-Raster, in alten Spielstaenden liegen die Doerfer dann woanders. Im Modus Limited immer an.")]
+    public bool startInVillage = true;
+
+    [Header("Wenige Doerfer (nur Modus Limited)")]
+    [Tooltip("Anzahl Doerfer inklusive Startdorf.")]
+    [Min(1)] public int limitedVillageCount = 8;
+    [Tooltip("Kleinster Abstand zwischen zwei Dorfmitten (Meter). Sollte mindestens so gross sein wie zwei Dorfradien, sonst ueberlappen sie.")]
+    public float limitedMinSpacing = 230f;
+    [Tooltip("Groesster Abstand eines neuen Dorfes zu seinem Nachbarn (Meter). Die Doerfer reihen sich so lose aneinander, nicht zentral.")]
+    public float limitedMaxSpacing = 380f;
+    [Tooltip("Kein Dorf liegt weiter als so viele Meter vom Startdorf entfernt.")]
+    public float limitedRadius = 900f;
+
+    [Header("Siedlungen (Stadtteile bei weit entfernten Minen)")]
+    [Tooltip("An: Bei Kohle-/Erzvorkommen, die weit von jedem Dorf entfernt liegen, entsteht eine kleine Siedlung mit Bahnhof.")]
+    public bool enableOutposts = true;
+    [Range(0f, 1f)]
+    [Tooltip("Modus Infinite: Wahrscheinlichkeit pro passender Region.")]
+    public float outpostChance = 0.5f;
+    [Tooltip("Ein Vorkommen muss mindestens so weit (Meter) von jedem Dorf weg sein, damit dort eine Siedlung entsteht.")]
+    public float outpostMinVillageDistance = 320f;
+    [Tooltip("Modus Limited: Hoechstzahl Siedlungen.")]
+    [Min(0)] public int limitedOutposts = 2;
+    public int outpostMinBuildings = 3;
+    public int outpostMaxBuildings = 6;
+    [Tooltip("Groesster Radius einer Siedlung um ihre Mitte (Meter).")]
+    public float outpostRadius = 55f;
 
     [Header("Groesse")]
     [Tooltip("Gebaeude pro Dorf (zufaellig dazwischen, Strassen nicht mitgezaehlt).")]
@@ -182,6 +243,10 @@ public class VillageSystem : MonoBehaviour
     public float productionPerMinute = 2f;
     [Tooltip("So viele Stueck pro Minute (Spielzeit) verbraucht ein Dorf von jeder Ware, die es braucht.")]
     public float consumptionPerMinute = 1.5f;
+    [Tooltip("Vorbereitung Personenverkehr: So viele Fahrgaeste pro Minute (Spielzeit) kommen in einem Dorf mit 10 Gebaeuden und Bahnhof am Bahnsteig an.")]
+    public float passengersPerMinute = 2f;
+    [Tooltip("So viele Fahrgaeste warten hoechstens am Bahnhof.")]
+    public float passengerCapacity = 60f;
     [Tooltip("Grundpreise. Waren ohne Eintrag kosten den Standardpreis.")]
     public List<VillageGoodPrice> goodPrices = new List<VillageGoodPrice>
     {
@@ -226,6 +291,11 @@ public class VillageSystem : MonoBehaviour
     public float stationTrackLength = 44f;
     [Tooltip("Laenge des Bahnsteigs (Meter, Platzhalter).")]
     public float platformLength = 26f;
+    [Tooltip("An: Neben dem Stationsgleis liegt ein zweites Gleis als Umgehung/Ausweichgleis (zwei Weichen), damit sich Zuege begegnen koennen. " +
+             "Das Stationsgleis wird dafuer automatisch verlaengert (abhaengig vom Kurvenradius).")]
+    public bool stationLoop = true;
+    [Tooltip("Abstand zwischen Stationsgleis und Ausweichgleis (Meter).")]
+    [Range(3.5f, 8f)] public float stationLoopSpacing = 4.5f;
     [Tooltip("Zusaetzlicher Platz hinter dem Bahnhof fuer Bahnsteig und Gleis (Meter). Verkuerzt die Hauptstrasse entsprechend.")]
     public float stationDepthExtra = 9f;
 
@@ -244,6 +314,12 @@ public class VillageSystem : MonoBehaviour
              "Der Ursprung liegt am Boden, die Vorderseite (+Z) zeigt zur Grube.")]
     public GameObject mineStationPrefab;
     public Vector2 mineStationFootprint = new Vector2(10f, 8f);
+
+    [Header("Minen-Haltestelle")]
+    [Tooltip("Baut neben jeder Verladestation ein kurzes Gleis mit Bahnsteig, das mit dem Bahnhof des Dorfes verbunden wird.")]
+    public bool buildMineStops = true;
+    [Tooltip("Laenge des Haltestellen-Gleises (Meter).")]
+    [Range(20f, 56f)] public float mineStopTrackLength = 32f;
 
     [Header("Pfade (in den Boden eingearbeitet)")]
     [Tooltip("An: Zwischen benachbarten Doerfern und von Doerfern zu ihren Minen entstehen Pfade. Sie sind Teil des Gelaendes " +
@@ -282,6 +358,11 @@ public class VillageSystem : MonoBehaviour
     [Header("Aufbau im Spiel")]
     [Tooltip("Gebaeude im Umkreis von so vielen Metern um den Spieler werden aufgebaut.")]
     public float spawnRadius = 130f;
+    [Tooltip("So viele Dorfteile (Haus, Strasse, Schild ...) werden hoechstens pro Durchlauf (alle 0,4 s) gebaut. " +
+             "Weniger = gleichmaessiger, ein Dorf erscheint dafuer etwas langsamer.")]
+    [Min(1)] public int maxPartsPerTick = 3;
+    [Tooltip("Zeitbudget (Millisekunden) fuers Bauen pro Durchlauf. Nach jedem Teil geprueft, mindestens ein Teil wird fertig.")]
+    public float maxSpawnMillisecondsPerTick = 6f;
     [Tooltip("Gebaeude weiter weg als spawnRadius + dieser Wert werden wieder entfernt.")]
     public float despawnMargin = 40f;
 
@@ -422,7 +503,7 @@ public class VillageSystem : MonoBehaviour
     // Plant alle Regionen, die einen Bereich (plus Rand) beruehren.
     void EnsureRegionsIn(Vector3 min, Vector3 max, float expand)
     {
-        Vector3 o = world.transform.position;
+        Vector3 o = GridOrigin();
 
         int rx0 = Mathf.FloorToInt((min.x - expand - o.x) / regionSizeMeters);
         int rx1 = Mathf.FloorToInt((max.x + expand - o.x) / regionSizeMeters);
@@ -442,7 +523,80 @@ public class VillageSystem : MonoBehaviour
             LinkRegion(rx, rz);
     }
 
-    // Plant ein Dorf in dieser Region (einmal) und meldet sein Gelaende an.
+    // Ursprung des Regionsrasters. Mit Startdorf liegt der Startpunkt genau in der Mitte der Region (0, 0).
+    Vector3 GridOrigin()
+    {
+        Vector3 o = world.transform.position;
+
+        if (!startInVillage && mode != VillageMode.Limited)
+            return o;
+
+        Vector3 sp = world.SpawnPoint();
+        return new Vector3(sp.x - regionSizeMeters * 0.5f, o.y, sp.z - regionSizeMeters * 0.5f);
+    }
+
+    void RegionOf(Vector3 p, out int rx, out int rz)
+    {
+        Vector3 o = GridOrigin();
+        rx = Mathf.FloorToInt((p.x - o.x) / regionSizeMeters);
+        rz = Mathf.FloorToInt((p.z - o.z) / regionSizeMeters);
+    }
+
+    long RegionKeyOf(Vector3 p)
+    {
+        int rx, rz;
+        RegionOf(p, out rx, out rz);
+        return RegionKey(rx, rz);
+    }
+
+    public bool IsLimited { get { return mode == VillageMode.Limited; } }
+
+    // Wie weit (Meter) der Streckenbauer nach Nachbardoerfern sucht: Im Modus Limited das ganze Gebiet.
+    public float RailLinkRange(float normalRange)
+    {
+        if (mode != VillageMode.Limited)
+            return normalRange;
+
+        return Mathf.Max(normalRange, 2f * limitedRadius + 2f * outpostMinVillageDistance);
+    }
+
+    // Startpunkt des Spielers: auf der Hauptstrasse des Startdorfes. false = es gibt kein Startdorf.
+    public bool TryGetStartPoint(out Vector3 pos)
+    {
+        pos = Vector3.zero;
+
+        if (world == null || !(startInVillage || mode == VillageMode.Limited))
+            return false;
+
+        int rx, rz;
+        RegionOf(world.SpawnPoint(), out rx, out rz);
+
+        VillagePlan p = PlanRegion(rx, rz);
+
+        if (p == null || !p.isStart)
+            return false;
+
+        pos = p.playerStart;
+        return true;
+    }
+
+    // Regionen mit ihrem "normalen" Dorf (null = keines). Wird gemerkt.
+    readonly Dictionary<long, VillagePlan> regularPlans = new Dictionary<long, VillagePlan>();
+
+    VillagePlan RegularPlan(int rx, int rz)
+    {
+        long key = RegionKey(rx, rz);
+        VillagePlan p;
+
+        if (regularPlans.TryGetValue(key, out p))
+            return p;
+
+        p = BuildPlan(rx, rz);
+        regularPlans[key] = p;
+        return p;
+    }
+
+    // Plant das Dorf (oder die Siedlung) dieser Region (einmal) und meldet sein Gelaende an.
     VillagePlan PlanRegion(int rx, int rz)
     {
         long key = RegionKey(rx, rz);
@@ -451,7 +605,12 @@ public class VillageSystem : MonoBehaviour
         if (plans.TryGetValue(key, out existing))
             return existing;
 
-        VillagePlan plan = BuildPlan(rx, rz);
+        VillagePlan plan = RegularPlan(rx, rz);
+
+        // Keine Dorf in dieser Region: vielleicht eine Siedlung bei einer weit entfernten Mine.
+        if (plan == null && enableOutposts)
+            plan = mode == VillageMode.Limited ? LimitedOutpost(rx, rz) : FindOutpost(rx, rz);
+
         plans[key] = plan;
 
         if (plan == null)
@@ -648,15 +807,58 @@ public class VillageSystem : MonoBehaviour
         return result;
     }
 
+    // Misst das Gelaende um einen Punkt (9 x 9 Raster): Hoehenunterschied und mittlere Hoehe (Median, auf 5 cm gerundet).
+    void MeasureTerrain(float x, float z, float radius, out float range, out float level)
+    {
+        float step = radius * 0.12f;
+        List<float> heights = new List<float>();
+        float min = float.MaxValue, max = float.MinValue;
+
+        for (int i = -4; i <= 4; i++)
+        {
+            for (int j = -4; j <= 4; j++)
+            {
+                float h = world.GetNaturalHeight(x + i * step, z + j * step);
+                heights.Add(h);
+
+                if (h < min) min = h;
+                if (h > max) max = h;
+            }
+        }
+
+        heights.Sort();
+        range = max - min;
+        level = Mathf.Round(heights[heights.Count / 2] / 0.05f) * 0.05f;
+    }
+
+    // Das "normale" Dorf dieser Region (null = keines).
     VillagePlan BuildPlan(int rx, int rz)
     {
         int regionHash = Hash(world.seed, rx, rz);
         System.Random rnd = new System.Random(regionHash);
+        Vector3 spawn = world.SpawnPoint();
+
+        // Modus Limited: Die Dorfmitten stehen vorher fest.
+        if (mode == VillageMode.Limited)
+        {
+            EnsureLimitedSites();
+
+            LimitedSite site;
+
+            if (!limitedSites.TryGetValue(RegionKey(rx, rz), out site) || site.outpost)
+                return null;
+
+            return MakePlan(site.center, regionHash, rnd, false, site.start, null);
+        }
+
+        // Startdorf: genau auf dem Startpunkt.
+        if (startInVillage && rx == 0 && rz == 0)
+            return MakePlan(new Vector3(spawn.x, 0f, spawn.z), regionHash, rnd, false, true, null);
 
         if (rnd.NextDouble() > villageChance)
             return null;
 
-        Vector3 origin = world.transform.position;
+        Vector3 origin = GridOrigin();
 
         // Der Mittelpunkt liegt so weit vom Regionsrand weg, dass sich zwei Doerfer nie beruehren.
         float margin = Mathf.Min(maxVillageRadius, regionSizeMeters * 0.45f);
@@ -665,7 +867,6 @@ public class VillageSystem : MonoBehaviour
         // Mehrere Kandidaten ausprobieren und den ebensten nehmen.
         Vector3 bestCenter = Vector3.zero;
         float bestRange = float.MaxValue;
-        float bestLevel = 0f;
 
         for (int attempt = 0; attempt < 6; attempt++)
         {
@@ -677,58 +878,359 @@ public class VillageSystem : MonoBehaviour
             if (!world.IsInsideWorld(c, maxVillageRadius + 10f))
                 continue;
 
-            Vector3 spawn = world.SpawnPoint();
             Vector3 toSpawn = c - spawn;
             toSpawn.y = 0f;
 
             if (toSpawn.magnitude < minDistanceFromSpawn + maxVillageRadius * 0.5f)
                 continue;
 
-            // Hoehen auf einem Raster (9 x 9) um den Mittelpunkt messen.
-            float step = maxVillageRadius * 0.12f;
-            List<float> heights = new List<float>();
-            float min = float.MaxValue, max = float.MinValue;
-
-            for (int i = -4; i <= 4; i++)
-            {
-                for (int j = -4; j <= 4; j++)
-                {
-                    float h = world.GetNaturalHeight(x + i * step, z + j * step);
-                    heights.Add(h);
-
-                    if (h < min) min = h;
-                    if (h > max) max = h;
-                }
-            }
-
-            float range = max - min;
+            float range, level;
+            MeasureTerrain(x, z, maxVillageRadius, out range, out level);
 
             if (range < bestRange)
             {
-                heights.Sort();
-
                 bestRange = range;
                 bestCenter = c;
-
-                // Mittlere Hoehe (Median), auf 5 cm gerundet.
-                bestLevel = Mathf.Round(heights[heights.Count / 2] / 0.05f) * 0.05f;
             }
         }
 
         if (bestRange > maxHeightRange)
             return null;
 
+        return MakePlan(bestCenter, regionHash, rnd, false, false, null);
+    }
+
+    // Baut den Plan eines Dorfes oder einer Siedlung an dieser Stelle.
+    VillagePlan MakePlan(Vector3 center, int regionHash, System.Random rnd, bool outpost, bool start, string forcedGood)
+    {
+        float range, level;
+        MeasureTerrain(center.x, center.z, outpost ? outpostRadius : maxVillageRadius, out range, out level);
+
         VillagePlan plan = new VillagePlan();
         plan.id = regionHash;
-        plan.center = new Vector3(bestCenter.x, bestLevel, bestCenter.z);
-        plan.level = bestLevel;
+        plan.center = new Vector3(center.x, level, center.z);
+        plan.level = level;
         plan.yaw = rnd.Next(0, 24) * 15f;
-        plan.name = MakeName(rnd);
+        plan.name = MakeName(rnd) + (outpost ? "-Siedlung" : "");
+        plan.isOutpost = outpost;
+        plan.isStart = start;
+        plan.forceStation = outpost || start;
 
         LayoutVillage(plan, rnd);
         PickGoods(plan, rnd);
 
+        // Eine Siedlung bei einer Mine stellt deren Ware her.
+        if (!string.IsNullOrEmpty(forcedGood) && plan.produces != null && plan.needs != null)
+        {
+            List<string> prod = new List<string>(plan.produces);
+
+            if (!prod.Contains(forcedGood))
+            {
+                if (prod.Count > 0) prod[0] = forcedGood;
+                else prod.Add(forcedGood);
+            }
+
+            List<string> need = new List<string>(plan.needs);
+            need.Remove(forcedGood);
+
+            if (need.Count == 0)
+            {
+                foreach (string g in goods)
+                {
+                    if (!prod.Contains(g))
+                    {
+                        need.Add(g);
+                        break;
+                    }
+                }
+            }
+
+            plan.produces = prod.ToArray();
+            plan.needs = need.ToArray();
+        }
+
+        // Startpunkt des Spielers: auf der Hauptstrasse, ein Stueck neben dem Brunnen in der Mitte.
+        plan.playerStart = ToWorld(plan, new Vector2(Mathf.Clamp(plan.streetLength * 0.25f, 6f, 14f), 0f));
+
         return plan;
+    }
+
+    // =====================================================================
+    //  Modus Limited und Siedlungen
+    // =====================================================================
+
+    class LimitedSite
+    {
+        public Vector3 center;
+        public bool start;
+        public bool outpost;
+        public string good;   // nur Siedlungen: Ware der Mine
+    }
+
+    readonly Dictionary<long, LimitedSite> limitedSites = new Dictionary<long, LimitedSite>();
+    bool limitedBuilt;
+
+    static float Flat2(Vector3 a, Vector3 b)
+    {
+        float dx = a.x - b.x, dz = a.z - b.z;
+        return Mathf.Sqrt(dx * dx + dz * dz);
+    }
+
+    static string GoodOfBlock(BlockType b)
+    {
+        return b == BlockType.Coal ? "Coal" : "IronOre";
+    }
+
+    // Legt (einmal, aus dem Seed) fest, wo die wenigen Doerfer und Siedlungen liegen.
+    // Jedes neue Dorf entsteht in "limitedMinSpacing" bis "limitedMaxSpacing" Abstand von einem schon vorhandenen:
+    // So bildet sich eine lose Gruppe um das Startdorf, nicht unbedingt zentral.
+    void EnsureLimitedSites()
+    {
+        if (limitedBuilt)
+            return;
+
+        limitedBuilt = true;
+
+        System.Random rnd = new System.Random(Hash(world.seed, 7919, 104729));
+        Vector3 spawn = world.SpawnPoint();
+        spawn.y = 0f;
+
+        List<Vector3> centers = new List<Vector3>();
+        HashSet<long> used = new HashSet<long>();
+
+        LimitedSite first = new LimitedSite();
+        first.center = spawn;
+        first.start = true;
+        limitedSites[RegionKeyOf(spawn)] = first;
+        used.Add(RegionKeyOf(spawn));
+        centers.Add(spawn);
+
+        float minS = Mathf.Max(60f, limitedMinSpacing);
+        float maxS = Mathf.Max(minS + 10f, limitedMaxSpacing);
+
+        for (int n = 1; n < limitedVillageCount; n++)
+        {
+            for (int attempt = 0; attempt < 60; attempt++)
+            {
+                Vector3 anchor = centers[rnd.Next(centers.Count)];
+                float ang = (float)rnd.NextDouble() * Mathf.PI * 2f;
+                float dist = Mathf.Lerp(minS, maxS, (float)rnd.NextDouble());
+                Vector3 c = new Vector3(anchor.x + Mathf.Sin(ang) * dist, 0f, anchor.z + Mathf.Cos(ang) * dist);
+
+                if (Flat2(c, spawn) > limitedRadius || !world.IsInsideWorld(c, maxVillageRadius + 10f))
+                    continue;
+
+                bool ok = true;
+
+                foreach (Vector3 e in centers)
+                {
+                    if (Flat2(c, e) < minS)
+                    {
+                        ok = false;
+                        break;
+                    }
+                }
+
+                long rk = RegionKeyOf(c);
+
+                if (!ok || used.Contains(rk))
+                    continue;
+
+                // Moeglichst ebene Stellen; in den letzten Versuchen nimmt man auch huegeligere.
+                float range, level;
+                MeasureTerrain(c.x, c.z, maxVillageRadius, out range, out level);
+
+                if (range > maxHeightRange * 1.5f && attempt < 45)
+                    continue;
+
+                LimitedSite site = new LimitedSite();
+                site.center = c;
+                limitedSites[rk] = site;
+                used.Add(rk);
+                centers.Add(c);
+                break;
+            }
+        }
+
+        // Siedlungen bei Vorkommen, die weit von allen Doerfern liegen.
+        if (!enableOutposts || limitedOutposts <= 0)
+            return;
+
+        List<Deposit> cands = new List<Deposit>();
+        float searchR = limitedRadius + outpostMinVillageDistance + 200f;
+        cands.AddRange(world.FindDeposits(spawn, searchR, BlockType.Coal));
+        cands.AddRange(world.FindDeposits(spawn, searchR, BlockType.Iron));
+
+        for (int i = cands.Count - 1; i > 0; i--)
+        {
+            int j = rnd.Next(i + 1);
+            Deposit tmp = cands[i];
+            cands[i] = cands[j];
+            cands[j] = tmp;
+        }
+
+        int made = 0;
+
+        foreach (Deposit d in cands)
+        {
+            if (made >= limitedOutposts)
+                break;
+
+            if (d.reachableM3 < mineMinReachableM3)
+                continue;
+
+            Vector3 nearest = centers[0];
+            float nd = float.MaxValue;
+
+            foreach (Vector3 c in centers)
+            {
+                float dd = Flat2(d.center, c);
+
+                if (dd < nd)
+                {
+                    nd = dd;
+                    nearest = c;
+                }
+            }
+
+            if (nd < outpostMinVillageDistance)
+                continue;
+
+            Vector3 c2 = OutpostCenter(d, nearest);
+
+            if (!world.IsInsideWorld(c2, outpostRadius + 10f))
+                continue;
+
+            bool ok = true;
+
+            foreach (Vector3 c in centers)
+            {
+                if (Flat2(c2, c) < maxVillageRadius + outpostRadius + 15f)
+                    ok = false;
+            }
+
+            long rk = RegionKeyOf(c2);
+
+            if (!ok || used.Contains(rk))
+                continue;
+
+            LimitedSite site = new LimitedSite();
+            site.center = c2;
+            site.outpost = true;
+            site.good = GoodOfBlock(d.block);
+            limitedSites[rk] = site;
+            used.Add(rk);
+            centers.Add(c2);
+            made++;
+        }
+    }
+
+    // Mitte einer Siedlung: hinter der Verladestation der Mine (zum naechsten Dorf hin), ausserhalb der Grube.
+    Vector3 OutpostCenter(Deposit d, Vector3 towardVillage)
+    {
+        Vector3 toV = towardVillage - d.center;
+        toV.y = 0f;
+        toV = toV.sqrMagnitude > 0.01f ? toV.normalized : Vector3.forward;
+
+        float reach = Mathf.Max(d.radiusMajor, d.radiusMinor) * 1.3f + 14f;
+        Vector3 c = d.center + toV * (reach + outpostRadius + 20f);
+        c.y = 0f;
+        return c;
+    }
+
+    // Modus Limited: Die Siedlung dieser Region (falls dort eine festgelegt wurde).
+    VillagePlan LimitedOutpost(int rx, int rz)
+    {
+        EnsureLimitedSites();
+
+        LimitedSite site;
+
+        if (!limitedSites.TryGetValue(RegionKey(rx, rz), out site) || !site.outpost)
+            return null;
+
+        int h = Hash(world.seed, rx, rz);
+        return MakePlan(site.center, h, new System.Random(h ^ 0x2545F491), true, false, site.good);
+    }
+
+    // Modus Infinite: Liegt in dieser (dorflosen) Region die Mitte einer Siedlung zu einem weit entfernten Vorkommen?
+    // Die Mitte muss in dieser Region liegen (so wird sie rechtzeitig mit dem Gelaende angemeldet) und haelt Abstand zum Rand,
+    // damit sich Siedlungen benachbarter Regionen nicht beruehren.
+    VillagePlan FindOutpost(int rx, int rz)
+    {
+        int h = Hash(world.seed, rx, rz);
+        System.Random rnd = new System.Random(h ^ 0x2545F491);
+
+        if (rnd.NextDouble() > outpostChance)
+            return null;
+
+        float rs = regionSizeMeters;
+        Vector3 o = GridOrigin();
+        float x0 = o.x + rx * rs, z0 = o.z + rz * rs;
+        Vector3 rc = new Vector3(x0 + rs * 0.5f, 0f, z0 + rs * 0.5f);
+
+        List<Deposit> cands = new List<Deposit>();
+        float searchR = rs * 0.75f + 160f;
+        cands.AddRange(world.FindDeposits(rc, searchR, BlockType.Coal));
+        cands.AddRange(world.FindDeposits(rc, searchR, BlockType.Iron));
+
+        if (cands.Count == 0)
+            return null;
+
+        // Doerfer in der Naehe (nur "normale" Dorfplaene, damit es keine Endlosschleife gibt).
+        int ring = Mathf.Max(1, Mathf.CeilToInt((outpostMinVillageDistance + maxVillageRadius) / rs));
+        List<Vector3> villageCenters = new List<Vector3>();
+
+        for (int dz = -ring; dz <= ring; dz++)
+        {
+            for (int dx = -ring; dx <= ring; dx++)
+            {
+                VillagePlan p = RegularPlan(rx + dx, rz + dz);
+
+                if (p != null)
+                    villageCenters.Add(p.center);
+            }
+        }
+
+        float inner = outpostRadius + 6f;
+
+        foreach (Deposit d in cands)
+        {
+            if (d.reachableM3 < mineMinReachableM3)
+                continue;
+
+            Vector3 nearest = world.SpawnPoint();
+            float nd = float.MaxValue;
+
+            foreach (Vector3 c in villageCenters)
+            {
+                float dd = Flat2(d.center, c);
+
+                if (dd < nd)
+                {
+                    nd = dd;
+                    nearest = c;
+                }
+            }
+
+            if (nd < outpostMinVillageDistance)
+                continue;
+
+            Vector3 c2 = OutpostCenter(d, nearest);
+
+            // Nur die Region, in der die Mitte liegt, ist zustaendig.
+            if (c2.x < x0 || c2.x >= x0 + rs || c2.z < z0 || c2.z >= z0 + rs)
+                continue;
+
+            c2.x = Mathf.Clamp(c2.x, x0 + inner, x0 + rs - inner);
+            c2.z = Mathf.Clamp(c2.z, z0 + inner, z0 + rs - inner);
+
+            if (Flat2(c2, d.center) > mineSearchRadius * 0.8f || !world.IsInsideWorld(c2, outpostRadius + 10f))
+                continue;
+
+            return MakePlan(c2, h, rnd, true, false, GoodOfBlock(d.block));
+        }
+
+        return null;
     }
 
     // =====================================================================
@@ -837,7 +1339,7 @@ public class VillageSystem : MonoBehaviour
         Vector2 start = parent.start + parent.dir * tParent + normal * (parent.width * 0.5f);
 
         // Nicht ueber den Dorfrand hinaus.
-        while (length >= 12f && (start + normal * length).magnitude > maxVillageRadius - 14f)
+        while (length >= 12f && (start + normal * length).magnitude > layoutRadius - 14f)
             length -= 2f;
 
         if (length < 12f)
@@ -881,7 +1383,7 @@ public class VillageSystem : MonoBehaviour
     // Passt das Rechteck? (innerhalb des Dorfradius, nicht auf Strassen oder anderen Gebaeuden)
     bool CanPlace(Layout lay, Box2 box, int ownStreet)
     {
-        if (box.c.magnitude + box.half.magnitude > maxVillageRadius - 6f)
+        if (box.c.magnitude + box.half.magnitude > layoutRadius - 6f)
             return false;
 
         for (int i = 0; i < lay.streets.Count; i++)
@@ -984,14 +1486,20 @@ public class VillageSystem : MonoBehaviour
     }
 
     // Verteilt Strassen, Gebaeude und Schild.
+    // Groesster Radius des Dorfes, das gerade geplant wird (Siedlungen sind kleiner).
+    float layoutRadius;
+
     void LayoutVillage(VillagePlan plan, System.Random rnd)
     {
+        layoutRadius = plan.isOutpost ? outpostRadius : maxVillageRadius;
+
         Layout lay = new Layout();
         lay.plan = plan;
         lay.rnd = rnd;
         lay.counts = new int[buildingTypes.Count];
 
-        int target = rnd.Next(minBuildings, maxBuildings + 1);
+        int target = plan.isOutpost ? rnd.Next(outpostMinBuildings, outpostMaxBuildings + 1)
+                                    : rnd.Next(minBuildings, maxBuildings + 1);
 
         // 1) Welche Sondergebaeude hat dieses Dorf? (Mindestanzahl, Dorfgroesse, Wahrscheinlichkeit)
         List<int> mandatoryStreet = new List<int>();
@@ -1010,7 +1518,10 @@ public class VillageSystem : MonoBehaviour
             bool legacy = IsLegacyWell(t);
             double roll = rnd.NextDouble();
 
-            if (target < t.minVillageBuildings || roll > t.appearChance)
+            // Startdorf und Siedlungen bekommen immer einen Bahnhof.
+            bool forced = plan.forceStation && t.name == "Station";
+
+            if (!forced && (target < t.minVillageBuildings || roll > t.appearChance))
                 continue;
 
             VillagePlacement place = legacy ? VillagePlacement.Center : t.placement;
@@ -1023,11 +1534,11 @@ public class VillageSystem : MonoBehaviour
             }
 
             if (place == VillagePlacement.StreetEnd)
-                endReserve = Mathf.Max(endReserve, t.footprint.y + 4f + (t.name == "Station" ? stationDepthExtra : 0f));
+                endReserve = Mathf.Max(endReserve, t.footprint.y + 4f + (t.name == "Station" ? stationDepthExtra + (stationLoop ? stationLoopSpacing : 0f) : 0f));
         }
 
         // 2) Hauptstrasse
-        float maxMain = 2f * (maxVillageRadius - 16f - endReserve);
+        float maxMain = 2f * (layoutRadius - 16f - endReserve);
         float length = Mathf.Lerp(Mathf.Min(30f, maxMain), maxMain, (float)rnd.NextDouble());
         length = Mathf.Max(length, 24f);
 
@@ -1271,11 +1782,42 @@ public class VillageSystem : MonoBehaviour
 
     // Bahnsteig und Stationsgleis hinter dem Bahnhof. backX = Rueckseite des Gebaeudes (Dorf-Koordinate x).
     // Das Gleis verlaeuft quer zur Hauptstrasse (parallel zur Vorderseite des Bahnhofs).
+    // Abstand (Meter) der Weichen des Ausweichgleises von den Enden des Stationsgleises.
+    public const float LoopJoinDist = 10f;
+
+    // Form der S-Kurve, mit der das Ausweichgleis um "spacing" Meter zur Seite geht (Bogen mit 1,2 x Mindestradius):
+    // theta = Kurswinkel (Bogenmass), chord = Sehne eines Bogenstuecks, alongX = Laenge der S-Kurve entlang des Hauptgleises.
+    public static void LoopShape(float spacing, out float theta, out float chord, out float alongX)
+    {
+        float r = TrackSpec.MinRadius * 1.2f;
+        spacing = Mathf.Min(spacing, r);
+        theta = Mathf.Acos(Mathf.Clamp(1f - spacing / (2f * r), -1f, 1f));
+        chord = 2f * r * Mathf.Sin(theta * 0.5f);
+        alongX = 2f * r * Mathf.Sin(theta);
+    }
+
+    // So lang muss das Stationsgleis mindestens sein, damit zwei S-Kurven und ein Stueck Parallelgleis hineinpassen.
+    float LoopRequiredLength()
+    {
+        float theta, chord, x;
+        LoopShape(stationLoopSpacing, out theta, out chord, out x);
+        return 2f * LoopJoinDist + 2f * x + 5f;
+    }
+
+    // Laenge des Stationsgleises (mit Ausweichgleis laenger).
+    float StationLength()
+    {
+        if (!stationLoop)
+            return Mathf.Clamp(stationTrackLength, 20f, 56f);
+
+        return Mathf.Clamp(Mathf.Max(stationTrackLength, LoopRequiredLength()), 20f, 120f);
+    }
+
     void AddStationTrack(Layout lay, float backX)
     {
         VillagePlan plan = lay.plan;
 
-        float len = Mathf.Clamp(stationTrackLength, 20f, 56f);
+        float len = StationLength();
         float platLen = Mathf.Clamp(platformLength, 8f, len - 6f);
 
         float trackX = backX + 5.2f;
@@ -1298,7 +1840,26 @@ public class VillageSystem : MonoBehaviour
         bed.size = new Vector2(len + 2f, 7f);
         bed.yaw = alongYaw;
         bed.pos = ToWorld(plan, new Vector2(platX + 1.2f, 0f));
+
+        // Mit Ausweichgleis ist das Gleisbett breiter (die Gleise liegen dann bei trackX und trackX + Abstand).
+        if (stationLoop)
+        {
+            float low = platX - 2.3f;
+            float high = trackX + stationLoopSpacing + 1.8f;
+            bed.size = new Vector2(len + 2f, high - low);
+            bed.pos = ToWorld(plan, new Vector2((low + high) * 0.5f, 0f));
+        }
+
         lay.extras.Add(bed);
+
+        // Anzeigetafel mit Uhr: am Bahnsteigrand auf der Gebaeudeseite, kurz vor dem Ende des Bahnsteigs.
+        VillagePart board = new VillagePart();
+        board.type = PartBoard;
+        board.typeName = "Board";
+        board.size = new Vector2(0.5f, 3.2f);
+        board.yaw = plan.yaw;   // lokale +X-Achse = Dorf-X = Richtung Gleis
+        board.pos = ToWorld(plan, new Vector2(platX - 1.25f, platLen * 0.5f - 2.8f));
+        lay.extras.Add(board);
 
         // Haltepunkt: Anfang (A) und Ende (B) des Stationsgleises auf Bodenhoehe.
         float y = plan.level - VoxelWorld.FlattenSink;
@@ -1309,6 +1870,13 @@ public class VillageSystem : MonoBehaviour
         plan.stopB.y = y;
         plan.stopYaw = TrackEdge.DirToYaw(plan.stopB - plan.stopA);
         plan.hasStop = true;
+
+        // Ausweichgleis: auf der Seite, die vom Bahnsteig wegzeigt (Dorf-X-Richtung).
+        plan.hasLoop = stationLoop;
+        plan.loopSpacing = stationLoopSpacing;
+        Vector3 side = ToWorld(plan, new Vector2(1f, 0f)) - ToWorld(plan, new Vector2(0f, 0f));
+        side.y = 0f;
+        plan.loopSide = side.normalized;
     }
 
     string MakeName(System.Random rnd)
@@ -1366,7 +1934,7 @@ public class VillageSystem : MonoBehaviour
 
         foreach (VillagePart part in plan.parts)
         {
-            if (part.type != PartSign)
+            if (part.type != PartSign && part.type != PartBoard)
                 flat.Add(part);
         }
 
@@ -1474,6 +2042,20 @@ public class VillageSystem : MonoBehaviour
             float v;
             state.stock.TryGetValue(good, out v);
             state.stock[good] = Mathf.Max(0f, v - consumptionPerMinute * (float)dt / 60f);
+        }
+
+        // Wartende Fahrgaeste am Bahnhof: mehr in groesseren Doerfern.
+        if (plan.hasStop)
+        {
+            int houses = 0;
+
+            foreach (VillagePart part in plan.parts)
+            {
+                if (part.type >= 0)
+                    houses++;
+            }
+
+            state.passengers = Mathf.Min(passengerCapacity, state.passengers + passengersPerMinute * houses / 10f * (float)dt / 60f);
         }
     }
 
@@ -1641,6 +2223,97 @@ public class VillageSystem : MonoBehaviour
         Vector3 dc = sp - plan.center;
         dc.y = 0f;
         plan.extraRadius = Mathf.Max(plan.extraRadius, dc.magnitude + mineStationFootprint.magnitude);
+
+        if (buildMineStops)
+            AddMineStop(plan, part, good, d, toVillage);
+    }
+
+    // Haltestelle neben der Verladestation: Gleis parallel zum Weg zum Dorf, davor ein Bahnsteig.
+    // Die Seite (links/rechts der Station) mit dem ebeneren Gelaende wird gewaehlt.
+    void AddMineStop(VillagePlan plan, VillagePart station, string good, Deposit d, Vector3 toVillage)
+    {
+        string key = good + (d.id & 0x7FFFFFFF).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        foreach (MineStop existing in plan.mineStops)
+        {
+            if (existing.key == key)
+                return;
+        }
+
+        float len = Mathf.Clamp(mineStopTrackLength, 20f, 56f);
+        float platLen = Mathf.Clamp(platformLength, 8f, len - 6f);
+
+        Vector3 along = toVillage;
+        Vector3 side0 = new Vector3(along.z, 0f, -along.x);
+
+        float platOff = mineStationFootprint.x * 0.5f + 2.6f;   // Mitte des Bahnsteigs seitlich der Stationsmitte
+        float trackOff = platOff + 3f;                          // Gleis 3 m neben der Bahnsteigmitte
+        float shift = 4f;                                       // etwas zum Dorf hin versetzt
+
+        float bestSpread = float.MaxValue;
+        Vector3 side = side0;
+
+        for (int sgn = -1; sgn <= 1; sgn += 2)
+        {
+            float lo = float.MaxValue, hi = float.MinValue;
+
+            for (int k = -2; k <= 2; k++)
+            {
+                Vector3 p = station.pos + side0 * sgn * trackOff + along * (shift + k * len * 0.25f);
+                float h = world.GetNaturalHeight(p.x, p.z);
+                lo = Mathf.Min(lo, h);
+                hi = Mathf.Max(hi, h);
+            }
+
+            if (hi - lo < bestSpread)
+            {
+                bestSpread = hi - lo;
+                side = side0 * sgn;
+            }
+        }
+
+        Vector3 trackC = station.pos + side * trackOff + along * shift;
+        Vector3 platC = station.pos + side * platOff + along * shift;
+        float y = station.pos.y;
+        float yaw = Mathf.Atan2(-along.z, along.x) * Mathf.Rad2Deg;   // Laengsachse der Teile = (cos, -sin)
+
+        VillagePart platform = new VillagePart();
+        platform.type = PartPlatform;
+        platform.typeName = "Platform";
+        platform.size = new Vector2(platLen, 3.4f);
+        platform.yaw = yaw;
+        platform.pos = new Vector3(platC.x, y, platC.z);
+        platform.ownHeight = true;
+        plan.parts.Add(platform);
+
+        VillagePart bed = new VillagePart();
+        bed.type = PartRailBed;
+        bed.typeName = "RailBed";
+        bed.size = new Vector2(len + 2f, 8f);
+        bed.yaw = yaw;
+        Vector3 bc = platC + side * 1.5f;
+        bed.pos = new Vector3(bc.x, y, bc.z);
+        bed.ownHeight = true;
+        plan.parts.Add(bed);
+
+        MineStop stop = new MineStop();
+        stop.key = key;
+        stop.good = good;
+        stop.stopA = trackC - along * (len * 0.5f);
+        stop.stopB = trackC + along * (len * 0.5f);
+        stop.stopA.y = y - VoxelWorld.FlattenSink;
+        stop.stopB.y = y - VoxelWorld.FlattenSink;
+        plan.mineStops.Add(stop);
+
+        // Solange der Spieler in der Naehe ist, sollen auch diese Teile gebaut werden.
+        Vector3[] pts = { stop.stopA, stop.stopB, platC };
+
+        for (int i = 0; i < pts.Length; i++)
+        {
+            Vector3 dc = pts[i] - plan.center;
+            dc.y = 0f;
+            plan.extraRadius = Mathf.Max(plan.extraRadius, dc.magnitude + 8f);
+        }
     }
 
     // Fuer die Anzeige an der Verladestation.
@@ -1936,6 +2609,16 @@ public class VillageSystem : MonoBehaviour
     //  Aufbau im Spiel
     // =====================================================================
 
+    // Dorfteile, die gebaut werden wollen (werden pro Durchlauf nach Entfernung sortiert und gedrosselt gebaut).
+    private struct PendingSpawn
+    {
+        public VillagePlan plan;
+        public int index;
+        public float dist;
+    }
+
+    private readonly List<PendingSpawn> pendingSpawns = new List<PendingSpawn>();
+
     void Update()
     {
         simSeconds += Time.deltaTime;
@@ -1973,6 +2656,33 @@ public class VillageSystem : MonoBehaviour
             UpdateVillage(plan, pp);
         }
 
+        // Neue Dorfteile gedrosselt bauen: die naechsten zuerst. Alles auf einmal zu bauen (Haeuser, Strassen,
+        // Prefabs) ergibt beim Erreichen eines Dorfes einen dicken Ruckler.
+        if (pendingSpawns.Count > 0)
+        {
+            pendingSpawns.Sort((a, b) => a.dist.CompareTo(b.dist));
+
+            System.Diagnostics.Stopwatch spawnWatch = System.Diagnostics.Stopwatch.StartNew();
+            int built = 0;
+
+            for (int i = 0; i < pendingSpawns.Count; i++)
+            {
+                PendingSpawn p = pendingSpawns[i];
+                GameObject[] arr;
+
+                if (!spawnedParts.TryGetValue(p.plan.id, out arr) || p.index >= arr.Length || arr[p.index] != null)
+                    continue;
+
+                arr[p.index] = SpawnPart(p.plan, p.plan.parts[p.index]);
+                built++;
+
+                if (built >= maxPartsPerTick || spawnWatch.Elapsed.TotalMilliseconds > maxSpawnMillisecondsPerTick)
+                    break;
+            }
+
+            pendingSpawns.Clear();
+        }
+
         // Doerfer in Reichweite planen (falls die Gegend noch nicht geladen wurde).
         EnsureRegionsIn(pp, pp, spawnRadius + maxVillageRadius + mineSearchRadius);
     }
@@ -2005,7 +2715,13 @@ public class VillageSystem : MonoBehaviour
             {
                 // Erst bauen, wenn der Boden darunter fertig ist.
                 if (dist < spawnRadius && world.IsMeshedAround(part.pos, 1.5f))
-                    spawned[i] = SpawnPart(plan, part);
+                {
+                    PendingSpawn ps;
+                    ps.plan = plan;
+                    ps.index = i;
+                    ps.dist = dist;
+                    pendingSpawns.Add(ps);
+                }
             }
             else if (dist > spawnRadius + despawnMargin)
             {
@@ -2070,12 +2786,12 @@ public class VillageSystem : MonoBehaviour
         Vector3 pos = new Vector3(part.pos.x, plan.level - VoxelWorld.FlattenSink - 0.03f, part.pos.z);
 
         // Minen stehen irgendwo draussen: eigene Hoehe, Boden darunter wird eingeebnet.
-        if (part.type == PartMine)
+        if (part.type == PartMine || part.ownHeight)
         {
             pos.y = part.pos.y - VoxelWorld.FlattenSink - 0.03f;
 
-            // Einmal einebnen (die Operation bleibt im Gelaende gespeichert).
-            if (!part.groundPrepared)
+            // Einmal einebnen (die Operation bleibt im Gelaende gespeichert). Der Bahnsteig liegt auf dem Gleisbett.
+            if (!part.groundPrepared && part.type != PartPlatform)
             {
                 part.groundPrepared = true;
                 world.FlattenArea(new Vector3(part.pos.x, part.pos.y, part.pos.z), part.size * 0.5f, part.yaw, part.pos.y, 2f);
@@ -2088,6 +2804,8 @@ public class VillageSystem : MonoBehaviour
             go = BuildStreet(part);
         else if (part.type == PartSign)
             go = BuildSign(plan);
+        else if (part.type == PartBoard)
+            go = StationBoard.Create(plan.id, plan.name);
         else if (part.type == PartPlatform)
             go = BuildPlatform(part);
         else if (part.type == PartRailBed)

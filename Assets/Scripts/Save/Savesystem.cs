@@ -237,6 +237,12 @@ public class SaveSystem : MonoBehaviour
         return Instance != null && Instance.DoSave(slot, false);
     }
 
+    // Stiller Autospeicherstand (Platz 0), z. B. beim Zurueckkehren ins Hauptmenue.
+    public static bool AutoSaveNow()
+    {
+        return Instance != null && Instance.DoSave(0, true);
+    }
+
     public static void Load(int slot)
     {
         if (Instance != null)
@@ -427,6 +433,31 @@ public class SaveSystem : MonoBehaviour
         // Rohre und Kabel: Jeder Anschluss wird ueber Maschine + Port-Nummer beschrieben.
         foreach (Pipe pipe in FindObjectsOfType<Pipe>())
         {
+            // Durchgebrannte Kabel: nur die noch vorhandenen Reste merken (nicht als ganzes Kabel!).
+            if (pipe.IsBurnt)
+            {
+                for (int si = 0; si < pipe.StubCount; si++)
+                {
+                    Port sp = pipe.GetStubPort(si);
+                    PlacedMachine sm = sp != null ? sp.GetComponentInParent<PlacedMachine>() : null;
+
+                    if (sm == null || !machineIndex.ContainsKey(sm))
+                        continue;
+
+                    int spi = Array.IndexOf(machinePorts[sm], sp);
+
+                    if (spi < 0)
+                        continue;
+
+                    PipeRecord sr = new PipeRecord();
+                    sr.machineA = machineIndex[sm];
+                    sr.portA = spi;
+                    data.stubs.Add(sr);
+                }
+
+                continue;
+            }
+
             if (pipe.PortA == null || pipe.PortB == null)
                 continue;
 
@@ -739,6 +770,13 @@ public class SaveSystem : MonoBehaviour
 
                 if (a != null && b != null)
                     pipeBuilder.RestorePipe(a, b);
+            }
+
+            // Kabelreste (alte Spielstaende haben die Liste nicht).
+            if (data.stubs != null)
+            {
+                foreach (PipeRecord sr in data.stubs)
+                    pipeBuilder.RestoreStub(FindPort(built, sr.machineA, sr.portA));
             }
         }
 

@@ -251,6 +251,10 @@ public class TrackManager : MonoBehaviour
 
         TrainCar.AutoCouple = autoCouple;
         TrainCar.CouplingSpeed = couplingSpeed;
+
+        // Der Spawner fuer Computer-Zuege (NPC) kommt automatisch dazu, falls er fehlt.
+        if (GetComponent<NpcTrainSpawner>() == null)
+            gameObject.AddComponent<NpcTrainSpawner>();
     }
 
     void OnDestroy()
@@ -408,10 +412,11 @@ public class TrackManager : MonoBehaviour
     }
 
     // Fuer den Streckenbauer: Schneidet die Kurve ein bestehendes Gleis? (a / b = Anfang und Ende, dort wird nicht geprueft.)
-    public bool CrossesTracks(TrackEdge test, Vector3 a, Vector3 b)
+    // radiusB: Bereich um das Ende b, der nicht geprueft wird (an einer Weiche 14 m, sonst 3 m).
+    public bool CrossesTracks(TrackEdge test, Vector3 a, Vector3 b, float radiusB = 3f)
     {
         Vector3 where;
-        return OverlapsExisting(test, true, a, 3f, true, b, 3f, out where);
+        return OverlapsExisting(test, true, a, 3f, true, b, radiusB, out where);
     }
 
     // Fuer den Streckenbauer: Liegt ein Gleis (ausser Bruecken) naeher als "radius" an diesem Punkt (Meter, Draufsicht)?
@@ -468,8 +473,10 @@ public class TrackManager : MonoBehaviour
     //  hasStartYaw: Das Stueck muss am Anfang in diese Richtung (Grad) fahren (Anschluss an ein Ende).
     //  hasEndYaw:   Das Stueck muss am Ende in diese Richtung ankommen.
     // Ohne vorgegebene Richtung wird ein sauberer Kreisbogen bzw. eine Gerade gebaut.
+    // radiusMargin > 1: verlangt einen etwas weiteren Radius als das Minimum (Sicherheitsabstand). Damit wird eine
+    // Kurve, die nur knapp passt, nicht durch kleine Rechenunterschiede beim echten Bau doch noch abgelehnt.
     public TrackPlan Plan(Vector3 a, bool hasStartYaw, float startYaw,
-                          Vector3 b, bool hasEndYaw, float endYaw)
+                          Vector3 b, bool hasEndYaw, float endYaw, float radiusMargin = 1f)
     {
         TrackPlan plan = new TrackPlan();
 
@@ -561,7 +568,7 @@ public class TrackManager : MonoBehaviour
             }
         }
 
-        if (minRadius < TrackSpec.MinRadius)
+        if (minRadius < TrackSpec.MinRadius * Mathf.Max(1f, radiusMargin))
         {
             plan.error = "track.err.curve";
             plan.hasProblem = true;
@@ -1084,7 +1091,9 @@ public class TrackManager : MonoBehaviour
 
         if (edge2 == edge1)
         {
-            dist2 = d;
+            // Auf halbe Meter runden: Die Vorschau flackert nicht mehr bei jeder Mausbewegung zwischen
+            // gueltig und ungueltig, und Vorschau und echter Bau rechnen mit demselben Wert.
+            dist2 = Mathf.Clamp(Mathf.Round(d * 2f) / 2f, 0f, e1.length);
             return true;
         }
 
@@ -1141,6 +1150,7 @@ public class TrackManager : MonoBehaviour
         e.Evaluate(d1, out mainPos, out mainTan);
 
         float transition = 0f;
+        bool tooShort = false;
 
         if (withSwitch)
         {
@@ -1152,14 +1162,20 @@ public class TrackManager : MonoBehaviour
 
             yawA = TrackEdge.DirToYaw(mainTan) + (dir < 0 ? 180f : 0f);
 
-            // Kuerzeste Uebergangskurve, die gueltig ist.
+            // Kuerzeste Uebergangskurve, die gueltig ist. Gesucht wird mit 5 % Sicherheitsabstand zum
+            // Mindestradius, damit sie auch beim echten Bau sicher durchgeht (wichtig bei grossen Radien).
             bool found = false;
             float maxL = Mathf.Min(length - TrackSpec.MinEdgeLength, TrackSpec.MaxEdgeLength);
 
-            for (float L = 3f; L <= maxL; L += 1f)
+            // Startwert grob abschaetzen (S-Kurve mit seitlichem Versatz w braucht etwa L = sqrt(6 * R * w)),
+            // damit nicht bei 3 m begonnen und jeder Meter einzeln durchprobiert wird.
+            float w = Mathf.Max(2.2f, parallelSpacing);
+            float startL = Mathf.Clamp(Mathf.Floor(0.5f * Mathf.Sqrt(6f * TrackSpec.MinRadius * w)), 3f, Mathf.Max(3f, maxL));
+
+            for (float L = startL; L <= maxL; L += 0.5f)
             {
                 Vector3 b = ParallelPoint(edgeId, d1 + dir * L, side, dir, out yawB);
-                TrackPlan p = Plan(mainPos, true, yawA, b, true, yawB);
+                TrackPlan p = Plan(mainPos, true, yawA, b, true, yawB, 1.05f);
 
                 if (p.valid)
                 {
@@ -1171,8 +1187,16 @@ public class TrackManager : MonoBehaviour
 
             if (!found)
             {
-                error = "track.err.parallelShort";
-                return false;
+                // Zu kurz fuer den Kurvenradius: trotzdem die laengste moegliche Uebergangskurve planen, damit
+                // die Vorschau sie ROT zeigt (statt gar nichts). Gebaut wird sie nicht (Fehler am Ende).
+                if (maxL < 3f)
+                {
+                    error = "track.err.parallelShort";
+                    return false;
+                }
+
+                transition = maxL;
+                tooShort = true;
             }
         }
 
@@ -1224,9 +1248,15 @@ public class TrackManager : MonoBehaviour
 
             if (!p.valid)
             {
-                error = p.error;
+                error = tooShort ? "track.err.parallelShort" : p.error;
                 return false;
             }
+        }
+
+        if (tooShort)
+        {
+            error = "track.err.parallelShort";
+            return false;
         }
 
         return true;
@@ -2867,7 +2897,14 @@ public class TrackManager : MonoBehaviour
         Transform engineParent = loco.engineSocket != null ? loco.engineSocket : go.transform;
         Transform tenderParent = loco.tenderSocket != null ? loco.tenderSocket : go.transform;
 
-        if (recipe.enginePrefab != null)
+        // Steckt der Antrieb (Kessel/Motor) schon im Koerper-Prefab, wird er nicht noch einmal eingesetzt.
+        // Sonst gaebe es zwei Kessel (und zwei Tueren, Feuerstellen ...).
+        if (go.GetComponentInChildren<TrainEngine>(true) != null)
+        {
+            Debug.LogWarning("TrackManager: Das Koerper-Prefab '" + (recipe.bodyPrefab != null ? recipe.bodyPrefab.name : "Platzhalter") +
+                             "' enthaelt schon einen Antrieb. Das Engine Prefab des Rezepts '" + recipe.id + "' wird NICHT zusaetzlich eingesetzt.", this);
+        }
+        else if (recipe.enginePrefab != null)
             Instantiate(recipe.enginePrefab, engineParent);
         else
             TrainPlaceholders.Engine(recipe.enginePlaceholder, engineParent);
@@ -3150,14 +3187,14 @@ public class TrackManager : MonoBehaviour
 
         foreach (TrainCar car in TrainCar.All)
         {
-            if (car == null || car.NetId <= 0)
+            if (car == null || car.NetId <= 0 || car.IsNpc)
                 continue;
 
             for (int end = 0; end < 2; end++)
             {
                 TrainCar other = car.LinkAt(end);
 
-                if (other != null && other.NetId > car.NetId)
+                if (other != null && !other.IsNpc && other.NetId > car.NetId)
                 {
                     bag.SetString("cl" + linkCount, car.NetId + ";" + end + ";" + other.NetId + ";" + car.LinkEndAt(end));
                     linkCount++;
@@ -3167,14 +3204,23 @@ public class TrackManager : MonoBehaviour
 
         bag.SetInt("cl.count", linkCount);
 
-        bag.SetInt("c.count", TrainCar.All.Count);
+        // Computer-Zuege (NPC) werden nicht gespeichert, sie entstehen von selbst neu.
+        List<TrainCar> saveCars = new List<TrainCar>();
 
-        for (i = 0; i < TrainCar.All.Count; i++)
+        foreach (TrainCar tc in TrainCar.All)
         {
-            bag.SetString("c" + i, TrainCar.All[i].Serialize());
+            if (tc != null && !tc.IsNpc)
+                saveCars.Add(tc);
+        }
+
+        bag.SetInt("c.count", saveCars.Count);
+
+        for (i = 0; i < saveCars.Count; i++)
+        {
+            bag.SetString("c" + i, saveCars[i].Serialize());
 
             // Zustand der Teile am Fahrzeug (Kessel, Kohlelager ...): Schluessel "c<Nr>.<Teil>.<Name>".
-            ISaveable[] parts = TrainCar.All[i].GetComponentsInChildren<ISaveable>(true);
+            ISaveable[] parts = saveCars[i].GetComponentsInChildren<ISaveable>(true);
 
             for (int j = 0; j < parts.Length; j++)
             {

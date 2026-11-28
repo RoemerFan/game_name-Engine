@@ -48,6 +48,7 @@ public class PipeBuilder : MonoBehaviour
     private bool pipeMode;
     private Port firstPort;
     private Port hoveredPort;
+    private Pipe hoveredPipe;      // anvisierte Leitung (Kabel/Rohr selbst), falls kein Port getroffen wird
 
     private LineRenderer previewLine;
     private Material previewMaterial;
@@ -97,15 +98,45 @@ public class PipeBuilder : MonoBehaviour
         Vector3 aimPoint;
         hoveredPort = FindPortUnderCrosshair(out aimPoint);
 
-        if (GameInput.Pressed(GameAction.Remove, removeKey) &&
-            hoveredPort != null && hoveredPort.IsConnected)
-        {
-            int removeId, removeIndex;
+        // Zeigt das Fadenkreuz auf keinen belegten Port, kann man auch die Leitung selbst anvisieren
+        // (so lassen sich auch Kabel entfernen, deren Anschluss im Inneren eines Koerpers liegt).
+        hoveredStubPort = null;
+        Pipe aimedPipe = (hoveredPort != null && hoveredPort.IsConnected) ? null : FindPipeUnderCrosshair();
 
-            if (NetSync.DescribePort(hoveredPort, out removeId, out removeIndex))
-                NetSync.Submit(NetCommand.PipeRemove(removeId, removeIndex));
-            else
-                TryRemovePipe(hoveredPort);
+        if (aimedPipe != hoveredPipe)
+        {
+            if (hoveredPipe != null)
+                hoveredPipe.SetHover(false);
+
+            hoveredPipe = aimedPipe;
+
+            if (hoveredPipe != null)
+                hoveredPipe.SetHover(true);
+        }
+
+        if (GameInput.Pressed(GameAction.Remove, removeKey) && hoveredPipe != null && hoveredPipe.AutoOwner != null)
+        {
+            // Automatisch gebautes Lampenkabel (AutoWire): wird dort abgebaut und bleibt weg.
+            hoveredPipe.AutoOwner.RemoveByPlayer();
+            hoveredPipe = null;
+        }
+        else if (GameInput.Pressed(GameAction.Remove, removeKey))
+        {
+            // Entweder der anvisierte Port oder die anvisierte Leitung (dann ueber ihren ersten Port).
+            Port removePort = (hoveredPort != null && hoveredPort.IsConnected) ? hoveredPort
+                            : (hoveredPipe != null ? (hoveredStubPort != null ? hoveredStubPort : hoveredPipe.PortA) : null);
+
+            if (removePort != null && removePort.IsConnected)
+            {
+                int removeId, removeIndex;
+
+                if (NetSync.DescribePort(removePort, out removeId, out removeIndex))
+                    NetSync.Submit(NetCommand.PipeRemove(removeId, removeIndex));
+                else
+                    TryRemovePipe(removePort);
+
+                hoveredPipe = null;
+            }
         }
 
         if (GameInput.Pressed(GameAction.Secondary))
@@ -141,6 +172,11 @@ public class PipeBuilder : MonoBehaviour
         pipeMode = on;
         firstPort = null;
         hoveredPort = null;
+
+        if (hoveredPipe != null)
+            hoveredPipe.SetHover(false);
+
+        hoveredPipe = null;
 
         if (previewLine != null)
             previewLine.gameObject.SetActive(false);
@@ -204,6 +240,111 @@ public class PipeBuilder : MonoBehaviour
             aimPoint = ray.GetPoint(reachDistance);
 
         return found;
+    }
+
+    // Sucht die Leitung, auf die das Fadenkreuz zeigt: kleinster Abstand zwischen Blickstrahl und Mittellinie,
+    // hoechstens Rohrradius + Toleranz, und nicht hinter einer festen Wand.
+    // Bei durchgebrannten Kabeln: welcher der beiden Reste anvisiert wird.
+    private Port hoveredStubPort;
+
+    private Pipe FindPipeUnderCrosshair()
+    {
+        Ray ray = playerCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+
+        float solid = reachDistance;
+        RaycastHit solidHit;
+
+        if (Physics.Raycast(ray, out solidHit, reachDistance, ~0, QueryTriggerInteraction.Ignore))
+            solid = solidHit.distance;
+
+        Pipe best = null;
+        float bestDist = float.MaxValue;
+
+        for (int i = 0; i < Pipe.All.Count; i++)
+        {
+            Pipe pipe = Pipe.All[i];
+
+            if (pipe == null)
+                continue;
+
+            // Durchgebrannte Kabel bestehen aus zwei einzelnen Resten, sonst aus einer Linie.
+            int pathCount = pipe.IsBurnt ? pipe.StubCount : 1;
+
+            for (int pi = 0; pi < pathCount; pi++)
+            {
+                Vector3[] pts = pipe.IsBurnt ? pipe.GetStubPath(pi) : pipe.PathPoints;
+
+                if (pts == null || pts.Length < 2)
+                    continue;
+
+                // Duenne Kabel sind schwer zu treffen: grosszuegige Toleranz (6 cm um die Mittellinie).
+                float reachRadius = pipe.TubeRadius + 0.06f;
+
+                for (int k = 0; k < pts.Length - 1; k++)
+                {
+                    float rayT;
+                    float d = RaySegmentDistance(ray, pts[k], pts[k + 1], out rayT);
+
+                    if (d > reachRadius || rayT > solid + portTolerance || rayT > reachDistance)
+                        continue;
+
+                    if (d < bestDist)
+                    {
+                        bestDist = d;
+                        best = pipe;
+                        hoveredStubPort = pipe.IsBurnt ? pipe.GetStubPort(pi) : null;
+                    }
+                }
+            }
+        }
+
+        return best;
+    }
+
+    // Kleinster Abstand zwischen einem Strahl und einer Strecke; "rayT" = Entfernung des naechsten Punkts auf dem Strahl.
+    private static float RaySegmentDistance(Ray ray, Vector3 a, Vector3 b, out float rayT)
+    {
+        Vector3 d1 = ray.direction;
+        Vector3 d2 = b - a;
+        Vector3 r = ray.origin - a;
+
+        float aa = Vector3.Dot(d1, d1);
+        float e = Vector3.Dot(d2, d2);
+        float f = Vector3.Dot(d2, r);
+
+        float s, t;
+
+        if (e < 1e-8f)
+        {
+            s = 0f;
+            t = 0f;
+        }
+        else
+        {
+            float c = Vector3.Dot(d1, r);
+            float bb = Vector3.Dot(d1, d2);
+            float denom = aa * e - bb * bb;
+
+            s = denom > 1e-8f ? Mathf.Max(0f, (bb * f - c * e) / denom) : 0f;
+            t = (bb * s + f) / e;
+
+            if (t < 0f)
+            {
+                t = 0f;
+                s = Mathf.Max(0f, -c / aa);
+            }
+            else if (t > 1f)
+            {
+                t = 1f;
+                s = Mathf.Max(0f, (bb - c) / aa);
+            }
+        }
+
+        Vector3 p1 = ray.origin + d1 * s;
+        Vector3 p2 = a + d2 * t;
+
+        rayT = s;
+        return Vector3.Distance(p1, p2);
     }
 
     private void HandleClick()
@@ -270,6 +411,30 @@ public class PipeBuilder : MonoBehaviour
         CreatePipe(a, b);
         RetryDeferred(false);
         return true;
+    }
+
+    // Legt eine im Editor vorgesehene Verbindung (siehe PrewiredLink) als ganz normale Leitung/Kabel an.
+    // Sie gehoert dann dem PipeBuilder und laesst sich im Leitungsmodus mit der Entfernen-Taste wieder abbauen.
+    // Anders als beim Spieler duerfen beide Ports zur selben Maschine gehoeren.
+    public Pipe CreatePrewired(Port a, Port b)
+    {
+        if (a == null || b == null || a == b || a.IsConnected || b.IsConnected)
+            return null;
+
+        PortMedium ma = a.Medium, mb = b.Medium;
+
+        if (ma != PortMedium.Any && mb != PortMedium.Any && ma != mb)
+        {
+            Debug.LogWarning("PrewiredLink: Die Ports '" + a.name + "' (" + ma + ") und '" + b.name + "' (" + mb +
+                             ") haben unterschiedliche Stoffe.", a);
+            return null;
+        }
+
+        if (!Port.TryConnect(a, b, true))
+            return null;
+
+        CreatePipe(a, b);
+        return a.Cable;
     }
 
     // Wartende Leitungen (siehe RestorePipe).
@@ -352,6 +517,41 @@ public class PipeBuilder : MonoBehaviour
         TryRemovePipe(port);
     }
 
+    // Stellt aus einem Spielstand einen Kabelrest (durchgebranntes Kabel) an diesem Port wieder her.
+    public void RestoreStub(Port port)
+    {
+        if (port == null || port.IsConnected)
+            return;
+
+        bool small = port.Medium == PortMedium.Power && port.CableSize == PortCableSize.Small;
+
+        GameObject go = new GameObject("Kabelrest");
+        Pipe pipe = go.AddComponent<Pipe>();
+        pipe.InitBurntStub(port, small ? smallCableRadius : cableRadius, small ? smallCableRatingKW : cableRatingKW);
+        pipes.Add(pipe);
+    }
+
+    // Laesst das Kabel an diesem Port durchbrennen (vom NetSync auf allen Rechnern aufgerufen).
+    public void BurnPipeAt(Port port)
+    {
+        if (port == null)
+            return;
+
+        pipes.RemoveAll(p => p == null);
+
+        for (int i = 0; i < pipes.Count; i++)
+        {
+            if (!pipes[i].IsBurnt && (pipes[i].PortA == port || pipes[i].PortB == port))
+            {
+                pipes[i].Burn();
+                return;
+            }
+        }
+
+        if (port.Cable != null)
+            port.Cable.Burn();
+    }
+
     private void TryRemovePipe(Port port)
     {
         if (port == null || !port.IsConnected)
@@ -362,6 +562,17 @@ public class PipeBuilder : MonoBehaviour
         for (int i = 0; i < pipes.Count; i++)
         {
             Pipe pipe = pipes[i];
+
+            // Durchgebrannt: nur den Rest an DIESEM Port entfernen, der andere bleibt stehen.
+            if (pipe.IsBurnt && pipe.HasStub(port))
+            {
+                pipe.RemoveStub(port);
+                return;
+            }
+
+            // Ein durchgebranntes Kabel gehoert nur noch ueber seine Reste zum Port.
+            if (pipe.IsBurnt)
+                continue;
 
             if (pipe.PortA == port || pipe.PortB == port)
             {
@@ -465,6 +676,10 @@ public class PipeBuilder : MonoBehaviour
         if (hoveredPort != null)
         {
             text += "\n" + Describe(hoveredPort);
+        }
+        else if (hoveredPipe != null)
+        {
+            text += "\n" + Loc.T("pipe.aimed", GameInput.Hint(GameAction.Remove, removeKey));
         }
 
         GameSettings.DrawBoxBottomCenter(text);

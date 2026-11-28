@@ -28,10 +28,68 @@ public class Pipe : MonoBehaviour
     // 0 = kalt, 1 = durchgebrannt.
     public float Heat { get; private set; }
 
+    // Durchgebrannt: Das Kabel ist in zwei Reste zerfallen, die noch in den Ports stecken.
+    public bool IsBurnt { get; private set; }
+
+    private readonly List<GameObject> stubObjects = new List<GameObject>();
+    private readonly List<Vector3[]> stubPaths = new List<Vector3[]>();
+    private readonly List<Port> stubPorts = new List<Port>();
+    private readonly List<Mesh> stubMeshes = new List<Mesh>();
+
+    public int StubCount { get { return stubPorts.Count; } }
+    public Vector3[] GetStubPath(int i) { return stubPaths[i]; }
+    public Port GetStubPort(int i) { return stubPorts[i]; }
+    public bool HasStub(Port p) { return stubPorts.Contains(p); }
+
+    // Ein Kurzschluss belastet dieses Kabel weit ueber seine Grenze (vom PowerGrid aufgerufen).
+    // Faktor 4: Das Kabel brennt nach ca. 1-2 Sekunden durch, eine Sicherung (loest schneller aus) kommt ihm zuvor.
+    public void ReportShort()
+    {
+        if (IsBurnt || RatingKW <= 0f)
+            return;
+
+        reportedFlow = Mathf.Max(reportedFlow, RatingKW * 4f);
+    }
+
     private float tripSecondsAtDouble = 6f;
     private float coolSeconds = 10f;
     private float reportedFlow;
     private Color baseColor;
+    private bool hover;
+
+    // Alle Leitungen der Szene (auch die automatisch gebauten Lampenkabel von AutoWire), damit man jede anvisieren kann.
+    public static readonly List<Pipe> All = new List<Pipe>();
+
+    // Gesetzt bei Kabeln, die ein AutoWire gebaut hat: Das Entfernen laeuft dann ueber dieses Skript.
+    public AutoWire AutoOwner { get; set; }
+
+    private void OnEnable()
+    {
+        if (!All.Contains(this))
+            All.Add(this);
+    }
+
+    private void OnDisable()
+    {
+        All.Remove(this);
+    }
+
+    // Mittellinie der Leitung in Weltkoordinaten (zum Anvisieren und Entfernen) und Rohrradius.
+    public Vector3[] PathPoints { get; private set; }
+    public float TubeRadius { get; private set; }
+
+    // Hebt die Leitung hell hervor, solange der Spieler sie anvisiert (Leitungsmodus).
+    public void SetHover(bool on)
+    {
+        hover = on;
+
+        if (material == null)
+            return;
+
+        // Rohre mit Leistungsgrenze faerben sich in Update selbst; hier nur die einfachen.
+        if (RatingKW <= 0f || IsBurnt)
+            material.color = on ? Color.Lerp(baseColor, Color.white, 0.6f) : baseColor;
+    }
     private Material material;
     private Mesh mesh;
 
@@ -63,6 +121,9 @@ public class Pipe : MonoBehaviour
         List<Vector3> path = shaft
             ? BuildShaftPath(a, b, radius)
             : BuildPath(a, b, stubLength, bendStrength, sagPerMeter, maxSag, radius);
+
+        PathPoints = path.ToArray();
+        TubeRadius = radius;
 
         // 2) Aus der Mittellinie ein rundes Rohr formen.
         int sides = radius < 0.012f ? 6 : (radius < 0.03f ? CableSides : PipeSides);
@@ -193,6 +254,31 @@ public class Pipe : MonoBehaviour
 
     private void Update()
     {
+        // Durchgebrannt: Reste an entfernten Maschinen verschwinden, der Rest bleibt stehen.
+        if (IsBurnt)
+        {
+            for (int i = stubPorts.Count - 1; i >= 0; i--)
+            {
+                if (stubPorts[i] != null)
+                    continue;
+
+                Destroy(stubObjects[i]);
+
+                if (stubMeshes[i] != null)
+                    Destroy(stubMeshes[i]);
+
+                stubObjects.RemoveAt(i);
+                stubPaths.RemoveAt(i);
+                stubPorts.RemoveAt(i);
+                stubMeshes.RemoveAt(i);
+            }
+
+            if (stubPorts.Count == 0)
+                Destroy(gameObject);
+
+            return;
+        }
+
         // Wird eine der Maschinen entfernt, verschwindet die Leitung.
         if (PortA == null || PortB == null)
         {
@@ -223,14 +309,26 @@ public class Pipe : MonoBehaviour
             tripSecondsAtDouble, coolSeconds, Time.deltaTime
         );
 
+        // Warnung: Ein heisses Kabel knistert und sprueht Funken, bevor es durchbrennt.
+        if (Heat > 0.4f && PathPoints != null && PathPoints.Length > 1 && Random.value < Heat * 3f * Time.deltaTime)
+        {
+            Vector3 sparkPoint = PathPoints[Random.Range(0, PathPoints.Length)];
+            ElectricFx.Sparks(sparkPoint, 3, 1.8f);
+
+            if (Heat > 0.6f)
+                ElectricFx.Crackle(sparkPoint, 0.25f);
+        }
+
         // Je heisser, desto roter.
         if (material != null)
         {
-            material.color = Color.Lerp(
+            Color heated = Color.Lerp(
                 baseColor,
                 new Color(1f, 0.15f, 0.05f),
                 Heat
             );
+
+            material.color = hover ? Color.Lerp(heated, Color.white, 0.6f) : heated;
         }
 
         // Voll aufgeheizt: Kabel brennt durch.
@@ -252,9 +350,121 @@ public class Pipe : MonoBehaviour
             PowerGrid.LogEvent(Loc.T("grid.event.cable",
                 LoadKW.ToString("F1"), RatingKW.ToString("F0")), 2);
 
-            // OnDestroy trennt die Ports, das Netz baut sich neu auf.
-            NetSync.RemovePipe(this);
+            // Das Kabel brennt durch: Es bleibt als zwei Reste in den Steckern haengen.
+            NetSync.BurnPipe(this);
         }
+    }
+
+    // ---------- Durchgebrannt ----------
+
+    // Trennt das Kabel und laesst an jedem Stecker einen angekohlten Rest nach unten haengen.
+    // Die Ports bleiben belegt (Port.Stub), bis der Spieler beide Reste einzeln entfernt hat.
+    public void Burn()
+    {
+        if (IsBurnt || PortA == null || PortB == null)
+            return;
+
+        IsBurnt = true;
+        Heat = 1f;
+
+        Port a = PortA;
+        Port b = PortB;
+
+        // Stromkreis trennen (Netz baut sich neu auf), danach beide Ports als "Rest steckt" markieren.
+        a.Disconnect();
+        a.Stub = this;
+        b.Stub = this;
+
+        // Das durchgehende Kabel ausblenden.
+        MeshRenderer whole = GetComponent<MeshRenderer>();
+
+        if (whole != null)
+            whole.enabled = false;
+
+        if (material != null)
+        {
+            baseColor = new Color(0.12f, 0.1f, 0.08f);
+            material.color = baseColor;
+        }
+
+        BuildStub(a);
+        BuildStub(b);
+
+        // Funken und Knall an beiden Enden.
+        ElectricFx.Sparks(a.transform.position, 14, 3.5f);
+        ElectricFx.Sparks(b.transform.position, 14, 3.5f);
+        ElectricFx.Bang(Vector3.Lerp(a.transform.position, b.transform.position, 0.5f), 1f);
+    }
+
+    // Stellt beim Laden eines Spielstands einen einzelnen Kabelrest wieder her.
+    public void InitBurntStub(Port p, float radius, float ratingKW)
+    {
+        IsBurnt = true;
+        Heat = 1f;
+        PortA = p;
+        TubeRadius = radius;
+        RatingKW = ratingKW;
+
+        material = new Material(GetBaseMaterial());
+        baseColor = new Color(0.12f, 0.1f, 0.08f);
+        material.color = baseColor;
+
+        p.Stub = this;
+        BuildStub(p);
+    }
+
+    // Ein kurzes Stueck Kabel, das aus dem Port kommt und herunterbaumelt.
+    private void BuildStub(Port p)
+    {
+        Vector3 start = p.transform.position;
+        Vector3 forward = p.transform.forward;
+
+        List<Vector3> path = new List<Vector3>();
+        const int steps = 8;
+
+        for (int i = 0; i <= steps; i++)
+        {
+            float t = i / (float)steps;
+            path.Add(start + forward * (0.16f * Mathf.Sin(t * 1.3f)) + Vector3.down * (0.32f * t * t));
+        }
+
+        Mesh m = BuildTube(path, TubeRadius, TubeRadius < 0.012f ? CableSides : CableSides);
+
+        GameObject g = new GameObject("Kabelrest");
+        g.transform.SetParent(transform, false);
+        g.AddComponent<MeshFilter>().sharedMesh = m;
+        MeshRenderer r = g.AddComponent<MeshRenderer>();
+        r.sharedMaterial = material;
+
+        stubObjects.Add(g);
+        stubPaths.Add(path.ToArray());
+        stubPorts.Add(p);
+        stubMeshes.Add(m);
+    }
+
+    // Spieler entfernt den Rest an diesem Port. Sind beide weg, verschwindet auch das Kabelobjekt.
+    public void RemoveStub(Port p)
+    {
+        int i = stubPorts.IndexOf(p);
+
+        if (i < 0)
+            return;
+
+        Destroy(stubObjects[i]);
+
+        if (stubMeshes[i] != null)
+            Destroy(stubMeshes[i]);
+
+        stubObjects.RemoveAt(i);
+        stubPaths.RemoveAt(i);
+        stubPorts.RemoveAt(i);
+        stubMeshes.RemoveAt(i);
+
+        if (p != null && p.Stub == this)
+            p.ReleaseStub();
+
+        if (stubPorts.Count == 0)
+            Destroy(gameObject);
     }
 
     // ---------- Verlauf ----------
@@ -518,11 +728,33 @@ public class Pipe : MonoBehaviour
     private void OnDestroy()
     {
         // Verbindungen loesen, damit die Ports wieder frei sind.
-        if (PortA != null)
+        // (Durchgebrannt: die Ports koennen laengst ein neues Kabel haben, dann nichts anfassen.)
+        if (IsBurnt)
+        {
+            if (PortA != null && PortA.Stub == this) PortA.ReleaseStub();
+            if (PortB != null && PortB.Stub == this) PortB.ReleaseStub();
+        }
+        else if (PortA != null)
+        {
             PortA.Disconnect();
 
-        if (PortB != null)
+            if (PortA.Stub == this)
+                PortA.ReleaseStub();
+        }
+
+        if (!IsBurnt && PortB != null)
+        {
             PortB.Disconnect();
+
+            if (PortB.Stub == this)
+                PortB.ReleaseStub();
+        }
+
+        foreach (Mesh sm in stubMeshes)
+        {
+            if (sm != null)
+                Destroy(sm);
+        }
 
         // Selbst erzeugte Objekte aufraeumen.
         if (material != null)

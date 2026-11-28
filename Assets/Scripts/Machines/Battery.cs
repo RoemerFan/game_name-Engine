@@ -129,11 +129,16 @@ public class Battery : MonoBehaviour, IPowerStorage, ISaveable
     // ----- Werte fuer Netz und Anzeige -----
     private bool SwitchOn => machineSwitch == null || machineSwitch.IsOn;
 
-    public bool IsOnline => SwitchOn && !thermalShutdown;
+    // Ist eine Zelle eingesetzt? Normale Batterien: immer ja. In einer Batteriehalterung (BatteryHolder)
+    // ist es nur dann ja, wenn eine Batterie steckt; sonst ist die Batterie "nicht da" und liefert nichts.
+    public bool Installed { get; set; } = true;
+
+    public bool IsOnline => Installed && SwitchOn && !thermalShutdown;
     public bool IsGridForming =>
         IsOnline && islandSwitch != null && islandSwitch.IsOn;
 
     public float CapacityKWh => capacityKWh * health;
+    public float NominalCapacityKWh => capacityKWh;
     public float StoredKWh => storedKWh;
     public float Charge01 => CapacityKWh > 0f ? storedKWh / CapacityKWh : 0f;
     public float PowerKW => actualKW;
@@ -189,6 +194,16 @@ public class Battery : MonoBehaviour, IPowerStorage, ISaveable
     public void SetPower(float kw)
     {
         requestedKW = kw;
+    }
+
+    // Setzt Kapazitaet, Ladung und Gesundheit von aussen (z. B. beim Einsetzen einer BatteryItem in eine Halterung).
+    public void SetCell(float nominalCapacityKWh, float stored, float newHealth)
+    {
+        capacityKWh = Mathf.Max(0.01f, nominalCapacityKWh);
+        health = Mathf.Clamp(newHealth, minHealth, 1f);
+        storedKWh = Mathf.Clamp(stored, 0f, CapacityKWh);
+        thermalShutdown = false;
+        temperatureC = ambientC;
     }
 
     private void Awake()

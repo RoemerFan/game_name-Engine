@@ -518,6 +518,20 @@ public class NetSync : MonoBehaviour
         Submit(NetCommand.PipeRemove(id, index));
     }
 
+    // Ein Kabel brennt durch: Es bleibt als zwei Reste an den Steckern haengen.
+    public static void BurnPipe(Pipe pipe)
+    {
+        int id, index;
+
+        if (Mode == NetMode.Offline || !DescribePort(pipe.PortA, out id, out index))
+        {
+            pipe.Burn();
+            return;
+        }
+
+        Submit(NetCommand.PipeBurn(id, index));
+    }
+
     // ---------- Kommandos ausfuehren (auf allen Rechnern) ----------
 
     private void Execute(NetCommand c)
@@ -579,6 +593,17 @@ public class NetSync : MonoBehaviour
 
                 if (a != null && b != null && builder != null)
                     builder.RestorePipe(a, b);
+
+                break;
+            }
+
+            case NetCommandType.PipeBurn:
+            {
+                Port port = ResolvePort(c.idA, c.portA);
+                PipeBuilder builder = FindObjectOfType<PipeBuilder>();
+
+                if (port != null && builder != null)
+                    builder.BurnPipeAt(port);
 
                 break;
             }

@@ -56,7 +56,7 @@ MonoBehaviour:
   hingeAngleOn: -30
   hingeAngleOff: 30
   pressPart: {fileID: 6800627412386294330}
-  pressOffset: {x: 0, y: 0, z: -0.01}
+  pressOffset: {x: 0, y: 0, z: -0.001}
   sunkWhenOn: 1
   pressSeconds: 0.08
   colorRenderer: {fileID: 0}

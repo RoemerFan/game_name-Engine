@@ -488,6 +488,16 @@ public class BuildingSystem : MonoBehaviour
             return;
         }
 
+        // Montage auf Maschinen, Schraegen, Waenden und Decken: Das Teil richtet sich an der Flaeche aus.
+        if (currentRules != null && currentRules.allowOnMachines && currentRules.alignToSurface
+            && hit.normal.y >= currentRules.minUpNormal && hit.normal.y < 0.98f
+            && !IsGround(hit.collider, surface, hit.normal)
+            && !(VoxelWorld.Instance != null && VoxelWorld.Instance.OwnsCollider(hit.collider)))
+        {
+            UpdateAlignedPreview(hit);
+            return;
+        }
+
         // Bodenplatten und Mauern: an Nachbarplatten einrasten.
         if (currentPiece != null && pieceSnapping && groundAllowed && TrySnapPiece(hit))
             return;
@@ -526,6 +536,11 @@ public class BuildingSystem : MonoBehaviour
 
         // Boden nur, wenn das Teil auf den Boden darf.
         canPlace = groundAllowed && IsGround(hit.collider, surface, hit.normal);
+
+        // Teile mit "Allow On Machines" duerfen auch auf Maschinen und anderen festen, nach oben zeigenden Flaechen stehen.
+        if (!canPlace && groundAllowed && currentRules != null && currentRules.allowOnMachines
+            && hit.normal.y >= currentRules.minUpNormal)
+            canPlace = true;
 
         if (canPlace)
         {
@@ -568,6 +583,40 @@ public class BuildingSystem : MonoBehaviour
         SetPreviewColor(
             canPlace ? validColor : invalidColor
         );
+    }
+
+    // Vorschau auf einer beliebig geneigten Flaeche (siehe PlacementRules: Allow On Machines / Align To Surface).
+    void UpdateAlignedPreview(RaycastHit hit)
+    {
+        Vector3 n = hit.normal.normalized;
+
+        Vector3 axis = currentRules.mountAxis.sqrMagnitude > 0.0001f
+            ? currentRules.mountAxis.normalized
+            : Vector3.up;
+
+        // Die gewaehlte Achse zeigt von der Flaeche weg; die Drehtaste dreht um die Flaechen-Normale.
+        Quaternion rot = Quaternion.AngleAxis(currentRotation, n) * Quaternion.FromToRotation(axis, n);
+
+        // Die Mitte der Auflageflaeche der Begrenzungsbox kommt auf den Zielpunkt.
+        float reach = Mathf.Abs(Vector3.Dot(localBoundsExtents, new Vector3(Mathf.Abs(axis.x), Mathf.Abs(axis.y), Mathf.Abs(axis.z))));
+        Vector3 faceCenterLocal = localBoundsCenter - axis * reach;
+
+        // (placementOffset gilt nur fuer den Boden; hier liegt die Auflageflaeche direkt auf der Flaeche.)
+        Vector3 target = hit.point + n * 0.003f;
+
+        preview.transform.SetPositionAndRotation(target - rot * faceCenterLocal, rot);
+
+        Vector3 center = preview.transform.position + rot * localBoundsCenter;
+
+        Collider[] overlaps = Physics.OverlapBox(
+            center,
+            localBoundsExtents * 0.95f,
+            rot,
+            1 << machinesLayer,
+            QueryTriggerInteraction.Ignore);
+
+        canPlace = overlaps.Length == 0;
+        SetPreviewColor(canPlace ? validColor : invalidColor);
     }
 
     // Grundflaeche der Vorschau: Mitte, halbe Breite/Tiefe, Drehung, Unterkante.

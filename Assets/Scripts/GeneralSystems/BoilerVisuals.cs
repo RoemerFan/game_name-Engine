@@ -26,7 +26,7 @@ public class BoilerVisuals : MonoBehaviour
     [Tooltip("Stelle der Flammen und des Lichts. Leer = Kohle-Mittelpunkt bzw. dieses Objekt.")]
     [SerializeField] private Transform fireboxPoint;
 
-    [Tooltip("Groesse der Ersatz-Kohlestuecke (Meter).")]
+    [Tooltip("Groesse der Ersatz-Kohlestuecke in Metern (unabhaengig von der Skalierung).")]
     [SerializeField] private float fallbackCoalSize = 0.07f;
 
     [Header("Feuer")]
@@ -34,6 +34,29 @@ public class BoilerVisuals : MonoBehaviour
     [SerializeField] private ParticleSystem[] flames;
     [SerializeField] private Light fireLight;
     [SerializeField] private float fireLightIntensity = 2.5f;
+
+    [Tooltip("Schatten des Feuerlichts. Mit Schatten scheint das Licht NICHT mehr durch die Waende des Feuerraums " +
+             "(Waende und Tuer muessen Schatten werfen: am Renderer 'Cast Shadows' = On oder Two Sided). " +
+             "Kostet etwas Leistung, ist aber nur in der Naehe aktiv (siehe 'Max Effect Distance'). " +
+             "None = keine Schatten (Licht scheint durch alles).")]
+    [SerializeField] private LightShadows fireLightShadows = LightShadows.Hard;
+
+    [Tooltip("Reichweite des Feuerlichts in Metern. 0 = den Wert aus dem Light-Objekt behalten. " +
+             "Kleiner = leuchtet weniger weit in andere Raeume.")]
+    [SerializeField, Min(0f)] private float fireLightRange = 0f;
+
+    [Tooltip("Optional: Nur diese Layer werden vom Feuerlicht beleuchtet. An: 'Light Culling Mask' unten gilt. " +
+             "So kannst du verhindern, dass z. B. Teile ausserhalb des Feuerraums leuchten.")]
+    [SerializeField] private bool overrideLightCullingMask = false;
+    [SerializeField] private LayerMask lightCullingMask = ~0;
+
+    [Tooltip("Naechster Abstand der Schatten zur Lichtquelle (Meter). Zu gross: Teile direkt am Licht werfen keinen Schatten. " +
+             "Bei Schattenfehlern (hellen Rissen an den Waenden) etwas anpassen.")]
+    [SerializeField, Min(0.001f)] private float shadowNearPlane = 0.05f;
+
+    [Tooltip("Schatten-Bias: Hoeher = weniger Schattenfehler (Streifen), aber Schatten loesen sich leicht von den Kanten.")]
+    [Range(0f, 2f)]
+    [SerializeField] private float shadowBias = 0.05f;
     [Range(0f, 1f)]
     [SerializeField] private float flickerAmount = 0.35f;
     [SerializeField] private float flickerSpeed = 8f;
@@ -56,14 +79,15 @@ public class BoilerVisuals : MonoBehaviour
     [Tooltip("Rein optisches Kohlestueck, z. B. CoalChunk_Visual. " +
              "Colliders und Rigidbody werden entfernt.")]
     [SerializeField] private GameObject coalPiecePrefab;
-    [Tooltip("Leeres Kind-Objekt auf dem Rost (direkt unter der Wurzel, " +
-             "Scale 1). Ohne Eintrag gilt die Wurzel selbst.")]
+    [Tooltip("Leeres Kind-Objekt auf dem Rost. Es darf beliebig skaliert sein (auch das Fahrzeug darueber): " +
+             "Groessen und Abstaende hier sind immer echte METER. Ohne Eintrag gilt die Wurzel selbst.")]
     [SerializeField] private Transform coalPileCenter;
-    [Tooltip("Bodenflaeche (X/Z) und Stapelhoehe (Y) im lokalen Raum " +
-             "des Mittelpunkts. Im Editor als orange Rahmen sichtbar.")]
+    [Tooltip("Bodenflaeche (X/Z) und Stapelhoehe (Y) in METERN (unabhaengig von der Skalierung der Objekte), " +
+             "ausgerichtet wie der Mittelpunkt. Im Editor als orange Rahmen sichtbar.")]
     [SerializeField] private Vector3 coalPileSize = new Vector3(0.5f, 0.12f, 0.4f);
     [Tooltip("So viele Stuecke sind bei vollem Kohlevorrat zu sehen.")]
     [SerializeField] private int maxCoalPieces = 14;
+    [Tooltip("Faktor auf die Groesse der Kohlestuecke (1 = wie das Prefab bzw. der Ersatz-Quader, in Metern).")]
     [SerializeField] private float coalPieceScale = 1f;
     [SerializeField, ColorUsage(false, true)]
     private Color coalGlowColor = new Color(2.2f, 0.6f, 0.08f);
@@ -221,6 +245,8 @@ public class BoilerVisuals : MonoBehaviour
         if (buildFallbackEffects)
             BuildFallbackFire();
 
+        ApplyLightSettings();
+
         flameFx = Build(flames);
         smokeFx = Build(chimneySmoke);
         steamFx = Build(steam);
@@ -263,6 +289,28 @@ public class BoilerVisuals : MonoBehaviour
             needleBaseRotation = needle.localRotation;
 
         BuildCoalPieces();
+    }
+
+    // Schatten, Reichweite und Layer des Feuerlichts einstellen (damit es nicht durch Waende scheint).
+    private void ApplyLightSettings()
+    {
+        if (fireLight == null)
+            return;
+
+        fireLight.shadows = fireLightShadows;
+
+        if (fireLightShadows != LightShadows.None)
+        {
+            fireLight.shadowNearPlane = shadowNearPlane;
+            fireLight.shadowBias = shadowBias;
+            fireLight.shadowResolution = UnityEngine.Rendering.LightShadowResolution.Low;
+        }
+
+        if (fireLightRange > 0f)
+            fireLight.range = fireLightRange;
+
+        if (overrideLightCullingMask)
+            fireLight.cullingMask = lightCullingMask;
     }
 
     private static Fx[] Build(ParticleSystem[] systems)
@@ -445,12 +493,13 @@ public class BoilerVisuals : MonoBehaviour
     private void BuildFallbackFire()
     {
         Transform point = fireboxPoint != null ? fireboxPoint : (coalPileCenter != null ? coalPileCenter : transform);
+        Vector3 inv = InverseScale(point);
 
         if (flames == null || flames.Length == 0)
         {
             GameObject go = new GameObject("FlammenFallback");
             go.transform.SetParent(point, false);
-            go.transform.localPosition = new Vector3(0f, 0.03f, 0f);
+            go.transform.localPosition = Vector3.Scale(new Vector3(0f, 0.03f, 0f), inv);
             go.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);   // Kegel zeigt nach oben
 
             ParticleSystem p = go.AddComponent<ParticleSystem>();
@@ -460,6 +509,7 @@ public class BoilerVisuals : MonoBehaviour
             main.loop = true;
             main.playOnAwake = false;
             main.simulationSpace = ParticleSystemSimulationSpace.Local;   // Flammen bleiben im Feuerraum
+            main.scalingMode = ParticleSystemScalingMode.Local;           // Groessen in Metern, egal wie das Fahrzeug skaliert ist
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.7f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(0.15f, 0.3f);
             main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.15f);
@@ -499,7 +549,7 @@ public class BoilerVisuals : MonoBehaviour
         {
             GameObject lg = new GameObject("FeuerLichtFallback");
             lg.transform.SetParent(point, false);
-            lg.transform.localPosition = new Vector3(0f, 0.1f, -0.1f);
+            lg.transform.localPosition = Vector3.Scale(new Vector3(0f, 0.1f, -0.1f), inv);
 
             Light l = lg.AddComponent<Light>();
             l.type = LightType.Point;
@@ -513,6 +563,18 @@ public class BoilerVisuals : MonoBehaviour
     }
 
     // ---------- Kohle im Feuerraum ----------
+
+    // Umrechnung "Meter -> lokale Einheiten" fuer ein Objekt: 1 / seine echte (Welt-)Skalierung.
+    // So bleiben Groessen und Abstaende in Metern, auch wenn das Fahrzeug oder der Kessel skaliert ist.
+    private static Vector3 InverseScale(Transform t)
+    {
+        Vector3 s = t.lossyScale;
+
+        return new Vector3(
+            1f / Mathf.Max(0.0001f, Mathf.Abs(s.x)),
+            1f / Mathf.Max(0.0001f, Mathf.Abs(s.y)),
+            1f / Mathf.Max(0.0001f, Mathf.Abs(s.z)));
+    }
 
     private static float Rnd(System.Random rng, float min, float max)
     {
@@ -538,6 +600,7 @@ public class BoilerVisuals : MonoBehaviour
         }
 
         Transform center = coalPileCenter != null ? coalPileCenter : transform;
+        Vector3 inv = InverseScale(center);
 
         // Gemeinsames Material mit aktivierter Emission fuer alle Stuecke.
         Material source = null;
@@ -577,11 +640,12 @@ public class BoilerVisuals : MonoBehaviour
             float angle = Rnd(rng, 0f, Mathf.PI * 2f);
             float radius = Mathf.Sqrt(Rnd(rng, 0f, 1f)) * maxRadius;
 
-            Vector3 position = new Vector3(
+            // Meter -> lokale Einheiten (Skalierung des Mittelpunkts ausgleichen).
+            Vector3 position = Vector3.Scale(new Vector3(
                 Mathf.Cos(angle) * radius * coalPileSize.x * 0.5f,
                 ground ? 0f : coalPileSize.y * Rnd(rng, 0.5f, 1f),
                 Mathf.Sin(angle) * radius * coalPileSize.z * 0.5f
-            );
+            ), inv);
 
             GameObject piece = Instantiate(proto, center);
             piece.name = "CoalPiece";
@@ -591,8 +655,8 @@ public class BoilerVisuals : MonoBehaviour
             t.localRotation = Quaternion.Euler(
                 Rnd(rng, 0f, 360f), Rnd(rng, 0f, 360f), Rnd(rng, 0f, 360f)
             );
-            t.localScale = proto.transform.localScale
-                * coalPieceScale * Rnd(rng, 0.85f, 1.15f);
+            t.localScale = Vector3.Scale(proto.transform.lossyScale
+                * coalPieceScale * Rnd(rng, 0.85f, 1.15f), inv);
 
             // Nur Optik: keine Physik, keine Raycast-Treffer.
             foreach (Collider c in piece.GetComponentsInChildren<Collider>(true))
@@ -734,7 +798,8 @@ public class BoilerVisuals : MonoBehaviour
         Color oldColor = Handles.color;
         UnityEngine.Rendering.CompareFunction oldZTest = Handles.zTest;
 
-        Handles.matrix = center.localToWorldMatrix;
+        // Ohne Skalierung zeichnen: Die Rahmen sind echte Meter, auch bei skalierten Objekten.
+        Handles.matrix = Matrix4x4.TRS(center.position, center.rotation, Vector3.one);
         Handles.zTest = UnityEngine.Rendering.CompareFunction.Always;
         Handles.color = new Color(1f, 0.5f, 0.1f, 1f);
 
