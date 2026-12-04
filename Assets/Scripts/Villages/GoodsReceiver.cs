@@ -52,7 +52,9 @@ public static class GoodsNames
             return "";
 
         // Dieselkanister und Werkzeuge sind keine Ware.
-        if (item is FuelCanister || item is DigTool)
+        CollectibleCoal asCoal = item as CollectibleCoal;
+
+        if (item is FuelCanister || item is DigTool || (asCoal != null && asCoal.UsesPrimary))
             return "";
 
         ItemTag tag = item.GetComponentInParent<ItemTag>();
@@ -65,6 +67,8 @@ public static class GoodsNames
         switch (kind)
         {
             case ItemKind.Coal: return "Coal";
+            case ItemKind.Wood: return "Wood";
+            case ItemKind.Charcoal: return "Charcoal";
             case ItemKind.Ore: return metal + "Ore";
             case ItemKind.Ingot: return metal + "Ingots";
             case ItemKind.Sheet: return metal + "Sheets";

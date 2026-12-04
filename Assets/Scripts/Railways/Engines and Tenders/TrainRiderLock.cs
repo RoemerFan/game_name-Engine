@@ -20,8 +20,6 @@ public class TrainRiderLock : MonoBehaviour
     [Tooltip("Taste zum Festhalten / Loslassen.")]
     [SerializeField] private KeyCode holdKey = KeyCode.C;
 
-    [Tooltip("Abstand zum Rand des Mitfahr-Bereichs (Meter), den der Spieler einhaelt. Etwa die Breite des Spielers.")]
-    [SerializeField] private float edgeMargin = 0.35f;
 
     [Tooltip("An: Das Festhalten endet von selbst, sobald der Spieler den Bereich verlaesst (z. B. Teleport).")]
     [SerializeField] private bool releaseWhenOffBoard = true;
@@ -32,6 +30,10 @@ public class TrainRiderLock : MonoBehaviour
     [Tooltip("Toleranz (Meter) am Rand des Bereichs, damit man nicht durch kleine Schwankungen herausfaellt.")]
     [SerializeField] private float zoneTolerance = 0.3f;
 
+    [Tooltip("Erst wenn der Spieler SO weit (Meter) ausserhalb des Bereichs ist (z. B. Teleport), endet das Festhalten von selbst. " +
+             "Darunter wird er immer zurueckgesetzt, auch bei sehr heftigem Rennen/Springen gegen den Rand.")]
+    [SerializeField] private float releaseDistance = 4f;
+
     private TrainCar car;
     private FirstPersonController player;
     private float nextFind;
@@ -39,6 +41,19 @@ public class TrainRiderLock : MonoBehaviour
     private bool inZone;
 
     public bool Locked { get { return locked; } }
+
+    // Der festgehaltene Spieler. Das TrainCar nimmt ihn dann IMMER mit, auch wenn er gerade ausserhalb der Box
+    // (z. B. beim Springen oder bei sehr hoher Geschwindigkeit leicht hinterher) waere.
+    public CharacterController LockedPlayer
+    {
+        get
+        {
+            if (!locked || player == null)
+                return null;
+
+            return player.GetComponent<CharacterController>();
+        }
+    }
 
     private void Awake()
     {
@@ -63,6 +78,11 @@ public class TrainRiderLock : MonoBehaviour
     // Steht der Spieler im Mitfahr-Bereich des Fahrzeugs? Eigene Pruefung per Geometrie, jedes Bild.
     private bool PlayerInZone(FirstPersonController fp)
     {
+        return PlayerInZone(fp, zoneTolerance);
+    }
+
+    private bool PlayerInZone(FirstPersonController fp, float tolerance)
+    {
         if (fp == null || car == null)
             return false;
 
@@ -70,30 +90,24 @@ public class TrainRiderLock : MonoBehaviour
         Vector3 local = Quaternion.Inverse(t.rotation) * (fp.transform.position - t.position) - car.riderOffset;
         Vector3 h = car.riderHalfExtents;
 
-        return Mathf.Abs(local.x) <= h.x + zoneTolerance &&
-               Mathf.Abs(local.y) <= h.y + zoneTolerance &&
-               Mathf.Abs(local.z) <= h.z + zoneTolerance;
+        return Mathf.Abs(local.x) <= h.x + tolerance &&
+               Mathf.Abs(local.y) <= h.y + tolerance &&
+               Mathf.Abs(local.z) <= h.z + tolerance;
     }
 
+    // Die Taste wird im Update gelesen. Ob der Spieler im Bereich steht, kommt aus dem letzten LateUpdate
+    // (also NACH dem Mitnehmen durch den Wagen). Wuerde man es hier im Update pruefen, laege der Spieler bei hoher
+    // Geschwindigkeit scheinbar schon hinter dem Wagen und das Festhalten haette sich selbst geloest.
     private void Update()
     {
         if (car == null)
             return;
 
-        inZone = PlayerInZone(FindPlayer());
+        FindPlayer();
 
-        if (!inZone)
-        {
-            if (locked && releaseWhenOffBoard)
-                locked = false;
-
-            return;
-        }
-
-        if (SettingsMenu.IsOpen)
+        if (!inZone || SettingsMenu.IsOpen)
             return;
 
-        // Jederzeit umschalten, solange der Spieler im Bereich steht.
         if (Input.GetKeyDown(holdKey))
             locked = !locked;
     }
@@ -101,12 +115,20 @@ public class TrainRiderLock : MonoBehaviour
     // Nach dem Mitnehmen der Mitfahrer: Spieler wieder in den Bereich schieben.
     private void LateUpdate()
     {
-        if (!locked || car == null)
+        if (car == null)
             return;
 
         FirstPersonController fp = FindPlayer();
 
-        if (fp == null)
+        // Bereichspruefung jetzt, nach dem Mitnehmen durch den Wagen (Ausfuehrungsreihenfolge 10).
+        inZone = PlayerInZone(fp);
+
+        // Nur bei wirklich grosser Entfernung loslassen (Teleport u. ae.). Alles darunter wird unten zurueckgeschoben,
+        // sonst koennte man sich durch heftiges Rennen/Springen aus dem Festhalten "herausschiessen".
+        if (locked && releaseWhenOffBoard && !PlayerInZone(fp, releaseDistance))
+            locked = false;
+
+        if (!locked || fp == null)
             return;
 
         CharacterController cc = fp.GetComponent<CharacterController>();
@@ -117,6 +139,7 @@ public class TrainRiderLock : MonoBehaviour
         Transform t = car.transform;
         Vector3 local = Quaternion.Inverse(t.rotation) * (fp.transform.position - t.position) - car.riderOffset;
 
+        float edgeMargin = car.holdEdgeMargin;
         float hx = Mathf.Max(0.05f, car.riderHalfExtents.x - edgeMargin);
         float hz = Mathf.Max(0.05f, car.riderHalfExtents.z - edgeMargin);
 
@@ -129,6 +152,17 @@ public class TrainRiderLock : MonoBehaviour
         // Nur seitlich und laengs zurueckschieben, die Hoehe bleibt (Springen geht weiter).
         Vector3 push = t.rotation * new Vector3(cx - local.x, 0f, cz - local.z);
         cc.Move(push);
+
+        // Hat eine Wand o. ae. das Zurueckschieben blockiert, wird der Spieler direkt an die Grenze gesetzt.
+        Vector3 after = Quaternion.Inverse(t.rotation) * (fp.transform.position - t.position) - car.riderOffset;
+
+        if (Mathf.Abs(after.x - cx) > 0.05f || Mathf.Abs(after.z - cz) > 0.05f)
+        {
+            Vector3 fixedLocal = new Vector3(cx, after.y, cz);
+            cc.enabled = false;
+            fp.transform.position = t.position + t.rotation * (fixedLocal + car.riderOffset);
+            cc.enabled = true;
+        }
     }
 
     private void OnGUI()

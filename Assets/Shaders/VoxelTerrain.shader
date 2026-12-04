@@ -20,8 +20,22 @@ Shader "Custom/VoxelTerrain"
         // So viele Meter deckt eine Textur-Wiederholung ab.
         _TexScale ("Textur-Groesse (m)", Float) = 1.5
 
+        // Die Gras-Textur wird um diesen Faktor GROEBER aufgetragen (1 = wie die anderen, 3 = dreimal so gross). Wirkt nur auf Gras.
+        _GrassScale ("Gras: Textur-Vergroesserung", Float) = 3
+
         // 1 = sehr weiche Uebergaenge, hoeher = schaerfere Kanten.
         _Sharp ("Schaerfe der Uebergaenge", Range(1, 6)) = 1.8
+
+        // ---- Gegen sichtbare Wiederholung ----
+        // Grosse, weiche Helligkeits-/Farbflecken ueber dem ganzen Gelaende (rechnet der Shader selbst, keine Textur noetig).
+        // Groesse der Flecken in Metern (kleiner = kleinteiliger).
+        _MacroScale ("Flecken: Groesse (m)", Float) = 28
+        // Wie stark die Flecken hell/dunkel machen (0 = aus).
+        _MacroStrength ("Flecken: Helligkeit", Range(0, 0.6)) = 0.22
+        // Wie stark Gras stellenweise trockener/gelblicher wird (0 = aus).
+        _DryTint ("Flecken: Trockenheit", Range(0, 1)) = 0.45
+        // Gras und Erde werden stellenweise mit einer gedrehten, anders skalierten Kopie der Textur gemischt (0 = aus, 1 = voll).
+        _BreakTiling ("Wiederholung aufbrechen", Range(0, 1)) = 1
     }
 
     SubShader
@@ -38,7 +52,12 @@ Shader "Custom/VoxelTerrain"
         sampler2D _CoalTex;
         sampler2D _IronTex;
         float _TexScale;
+        float _GrassScale;
         float _Sharp;
+        float _MacroScale;
+        float _MacroStrength;
+        float _DryTint;
+        float _BreakTiling;
 
         struct Input
         {
@@ -74,6 +93,52 @@ Shader "Custom/VoxelTerrain"
             return c / max(used, 0.0001);
         }
 
+        // ---------- Rauschen (rechnet der Shader selbst) ----------
+
+        float Hash21 (float2 p)
+        {
+            // Gutes Hash ohne sichtbares Raster (nach Dave Hoskins).
+            float3 p3 = frac(float3(p.xyx) * 0.1031);
+            p3 += dot(p3, p3.yzx + 33.33);
+            return frac((p3.x + p3.y) * p3.z);
+        }
+
+        // Weiches Wertrauschen, 0 bis 1.
+        float VNoise (float2 p)
+        {
+            float2 i = floor(p);
+            float2 f = frac(p);
+            f = f * f * (3.0 - 2.0 * f);
+
+            float a = Hash21(i);
+            float b = Hash21(i + float2(1, 0));
+            float c = Hash21(i + float2(0, 1));
+            float d = Hash21(i + float2(1, 1));
+
+            return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+        }
+
+        // Dreht um die Hochachse (Grad egal, feste Drehung von ca. 37 Grad) und streckt.
+        float3 RotScale (float3 v)
+        {
+            const float c = 0.7986;
+            const float s = 0.6018;
+            return float3(c * v.x - s * v.z, v.y, s * v.x + c * v.z) * 0.41;
+        }
+
+        // Wie Triplanar, aber stellenweise (nach grossflaechigem Rauschen m) mit einer gedrehten, groesseren Kopie
+        // der Textur gemischt. Zwei Kopien mit unterschiedlichem Takt wiederholen sich zusammen erst nach vielen Metern.
+        fixed3 TriplanarVaried (sampler2D tex, float3 p, float3 dx, float3 dy, float3 blend, float m)
+        {
+            fixed3 a = Triplanar(tex, p, dx, dy, blend);
+
+            if (_BreakTiling < 0.01)
+                return a;
+
+            fixed3 b = Triplanar(tex, RotScale(p) + 17.3, RotScale(dx), RotScale(dy), blend);
+            return lerp(a, b, m * _BreakTiling);
+        }
+
         void surf (Input IN, inout SurfaceOutputStandard o)
         {
             // Mischung der drei Projektionsrichtungen
@@ -83,6 +148,14 @@ Shader "Custom/VoxelTerrain"
             float3 p = IN.worldPos / _TexScale;
             float3 pdx = ddx(p);
             float3 pdy = ddy(p);
+
+            // Grossflaechiges Rauschen: m mischt die Textur-Kopien, macroVar steuert Helligkeit/Trockenheit.
+            float2 wp = IN.worldPos.xz;
+            // Mischfaktor der zweiten Textur-Kopie: bleibt immer zwischen etwa 0.25 und 0.7 (nie ganz "alt" oder ganz "neu"),
+            // und aendert sich ueber mehrere Textur-Wiederholungen hinweg weich. So gibt es keine Flaechen, die ploetzlich
+            // das reine alte Muster zeigen, neben Flaechen mit dem reinen neuen.
+            float m = 0.25 + 0.45 * (VNoise(wp / (_MacroScale * 0.45) + 3.7) * 0.65 + VNoise(wp / (_MacroScale * 0.17) + 29.1) * 0.35);
+            float macroVar = VNoise(wp / _MacroScale) * 0.6 + VNoise(wp / (_MacroScale * 0.31) + 11.1) * 0.4;
 
             // Gewichte der fuenf Materialien; hoehere Schaerfe betont
             // das jeweils staerkste Material.
@@ -106,13 +179,21 @@ Shader "Custom/VoxelTerrain"
             fixed3 albedo = fixed3(0, 0, 0);
             float usedWeight = 0;
 
-            if (w[0] / total > 0.02) { albedo += Triplanar(_GrassTex, p, pdx, pdy, blend) * w[0]; usedWeight += w[0]; }
-            if (w[1] / total > 0.02) { albedo += Triplanar(_DirtTex,  p, pdx, pdy, blend) * w[1]; usedWeight += w[1]; }
+            // Gras groeber (groessere Wiederholung): Position und Ableitungen durch den Faktor teilen.
+            float gs = max(0.1, _GrassScale);
+            if (w[0] / total > 0.02) { albedo += TriplanarVaried(_GrassTex, p / gs, pdx / gs, pdy / gs, blend, m) * w[0]; usedWeight += w[0]; }
+            if (w[1] / total > 0.02) { albedo += TriplanarVaried(_DirtTex,  p, pdx, pdy, blend, m) * w[1]; usedWeight += w[1]; }
             if (w[2] / total > 0.02) { albedo += Triplanar(_StoneTex, p, pdx, pdy, blend) * w[2]; usedWeight += w[2]; }
             if (w[3] / total > 0.02) { albedo += Triplanar(_CoalTex,  p, pdx, pdy, blend) * w[3]; usedWeight += w[3]; }
             if (w[4] / total > 0.02) { albedo += Triplanar(_IronTex,  p, pdx, pdy, blend) * w[4]; usedWeight += w[4]; }
 
             albedo /= max(usedWeight, 0.0001);
+
+            // Helle und dunkle Flecken ueber das ganze Gelaende; Gras wird stellenweise trockener (gelblicher).
+            float grassShare = w[0] / total;
+            float3 dry = float3(1.14, 1.0, 0.72);
+            albedo *= lerp(1.0 - _MacroStrength, 1.0 + _MacroStrength, macroVar);
+            albedo = lerp(albedo, albedo * dry, saturate((macroVar - 0.45) * 2.2) * _DryTint * grassShare);
 
             o.Albedo = albedo;
             o.Metallic = 0;

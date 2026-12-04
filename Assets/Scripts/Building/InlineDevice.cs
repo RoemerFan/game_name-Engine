@@ -22,7 +22,7 @@ using UnityEngine;
 public class InlineDevice : MonoBehaviour, IPortOwner, ISaveable, IShaftLink
 {
     [Header("Allgemein")]
-    [SerializeField] private string label = "@inline.label";
+    [LocKey, SerializeField] private string label = "@inline.label";
 
     [Tooltip("Wie viel das Geraet kurzzeitig zwischenspeichern kann.")]
     [SerializeField] private float bufferCapacity = 4f;

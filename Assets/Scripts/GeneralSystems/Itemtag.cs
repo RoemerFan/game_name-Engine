@@ -19,7 +19,9 @@ public enum ItemKind
     Sheet = 4,  // Blech (aus dem Walzwerk)
     Rod = 5,    // Stab (aus dem Walzwerk)
     Battery = 6,   // Tragbare Batterie (siehe BatteryItem / BatteryHolder)
-    RepairKit = 7  // Wartungsset fuer Generatoren (siehe RepairKit / GeneratorWear)
+    RepairKit = 7, // Wartungsset fuer Generatoren (siehe RepairKit / GeneratorWear)
+    Wood = 8,      // Holzstamm (siehe WoodLog): brennt im Boiler, wird im Meiler zu Holzkohle
+    Charcoal = 9   // Holzkohle (siehe Charcoal): brennt wie Kohle
 }
 
 public class ItemTag : MonoBehaviour

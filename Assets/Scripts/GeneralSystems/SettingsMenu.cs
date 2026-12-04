@@ -49,6 +49,10 @@ public class SettingsMenu : MonoBehaviour
     private Vector2 saveScroll;
     // 0 = keine Rueckfrage, 1 = erste Frage, 2 = zweite Frage (Hauptmenue)
     private int menuConfirm;
+    // Zuruecksetzen eines Reiters: 0 = keine Frage, 1 = erste Frage, 2 = zweite Frage (resetPage = welcher Reiter)
+    private int resetConfirm;
+    private int resetPage;
+    private Vector2 graphicsScroll;
     private Vector2 generalScroll;   // Seite "Allgemein": scrollt, damit die unteren Knoepfe nie abgeschnitten werden
 
     // Mehrspieler-Seite
@@ -140,6 +144,7 @@ public class SettingsMenu : MonoBehaviour
     {
         isOpen = false;
         menuConfirm = 0;
+        resetConfirm = 0;
         listenColumn = -1;
 
         Cursor.lockState = CursorLockMode.Locked;
@@ -210,7 +215,7 @@ public class SettingsMenu : MonoBehaviour
         float scale = builtForScale;
 
         // Fenster in der Mitte; so breit wie noetig, aber nie breiter als der Bildschirm.
-        float width = Mathf.Min(Screen.width - 20f, (page == 3 ? 820f : 520f) * scale);
+        float width = Mathf.Min(Screen.width - 20f, ((page == 3 || page == 4) ? 820f : 700f) * scale);
         float height = Mathf.Min(Screen.height - 20f, 560f * scale);
 
         Rect area = new Rect(
@@ -230,6 +235,11 @@ public class SettingsMenu : MonoBehaviour
         DrawContent();
 
         GUILayout.EndArea();
+
+        // Hover-Blase des Reiters "Texte" (liegt ueber dem ganzen Menue).
+        if (page == 4)
+            LocEditorPanel.DrawTooltip();
+
         MenuNav.End();
     }
 
@@ -693,12 +703,230 @@ public class SettingsMenu : MonoBehaviour
 
         if (MenuNav.Button(Loc.T("keys.reset"), buttonStyle))
         {
-            GameInput.ResetAllBindings();
             StopListening();
+            resetPage = 3;
+            resetConfirm = 1;
         }
 
         if (MenuNav.Button(Loc.T("settings.close"), buttonStyle))
             Close();
+    }
+
+    // Seite "Texte": Uebersetzungen im Spiel ansehen und aendern (siehe LocEditorPanel).
+    void DrawTexts()
+    {
+        LocEditorPanel.Draw(builtForScale, labelStyle, smallStyle, headStyle, buttonStyle, cellStyle, contentWidth);
+
+        GUILayout.Space(6f);
+
+        if (MenuNav.Button(Loc.T("settings.close"), buttonStyle))
+            Close();
+    }
+
+    // Name des Reiters, der gerade zurueckgesetzt werden soll (fuer die Rueckfrage).
+    string ResetPageName()
+    {
+        if (resetPage == 3) return Loc.T("keys.page");
+        if (resetPage == 5) return Loc.T("gfx.page");
+        return Loc.T("save.page.settings");
+    }
+
+    // Zweifache Rueckfrage vor dem Zuruecksetzen. Es wird nur der Reiter zurueckgesetzt, von dem man kam.
+    void DrawResetConfirm()
+    {
+        GUILayout.Label(Loc.T("settings.title"), titleStyle);
+        GUILayout.Space(16f);
+
+        GUIStyle wrap = new GUIStyle(labelStyle);
+        wrap.wordWrap = true;
+
+        GUILayout.Label(Loc.T(resetConfirm == 1 ? "settings.reset.confirm1" : "settings.reset.confirm2", ResetPageName()), wrap);
+
+        GUILayout.FlexibleSpace();
+
+        GUILayout.BeginHorizontal();
+
+        if (MenuNav.Button(Loc.T("mainmenu.confirm.no"), buttonStyle))
+            resetConfirm = 0;
+
+        if (MenuNav.Button(Loc.T(resetConfirm == 1 ? "mainmenu.confirm.yes" : "settings.reset.reallyyes"), buttonStyle))
+        {
+            if (resetConfirm == 1)
+            {
+                resetConfirm = 2;
+            }
+            else
+            {
+                if (resetPage == 3)
+                {
+                    GameInput.ResetAllBindings();
+                    StopListening();
+                }
+                else if (resetPage == 5)
+                {
+                    GraphicsSettings.ResetToDefault();
+                }
+                else
+                {
+                    GameSettings.ResetGeneral();
+                }
+
+                resetConfirm = 0;
+            }
+        }
+
+        GUILayout.EndHorizontal();
+    }
+
+    // Reiter "Grafik": Voreinstellungen und einzelne Werte.
+    void DrawGraphics()
+    {
+        graphicsScroll = GUILayout.BeginScrollView(graphicsScroll);
+
+        // ----- Voreinstellung -----
+        GUILayout.Label(Loc.T("gfx.preset"), labelStyle);
+
+        GUILayout.BeginHorizontal();
+
+        string[] presetNames =
+        {
+            Loc.T("gfx.preset.min"), Loc.T("gfx.preset.standard"), Loc.T("gfx.preset.max"), Loc.T("gfx.preset.custom")
+        };
+
+        for (int i = 0; i < presetNames.Length; i++)
+        {
+            bool selected = GraphicsSettings.Preset == i;
+
+            if (MenuNav.Toggle(selected, presetNames[i], buttonStyle) && !selected)
+                GraphicsSettings.SelectPreset(i);
+        }
+
+        GUILayout.EndHorizontal();
+
+        GUILayout.Space(4f);
+        GUILayout.Label(Loc.T("gfx.note"), smallStyle);
+        GUILayout.Space(10f);
+
+        // ----- Sichtweite des Gelaendes -----
+        float chunkMeters = VoxelWorld.Instance != null ? VoxelWorld.ChunkCells * VoxelWorld.Instance.cellSize : 8f;
+        GUILayout.Label(Loc.T("gfx.viewdist", Mathf.RoundToInt(GraphicsSettings.ViewRadius * chunkMeters)), labelStyle);
+
+        float view = MenuNav.Slider(GraphicsSettings.ViewRadius, GraphicsSettings.MinViewRadius, 100f, 1f, GUILayout.Height(28f));
+        GraphicsSettings.ViewRadius = Mathf.RoundToInt(view);
+
+        GUILayout.Label(Loc.T("gfx.viewdist.note"), smallStyle);
+        GUILayout.Space(8f);
+
+        // ----- Fernsicht-Gelaende -----
+        bool far = GraphicsSettings.FarTerrain;
+        string farText = Loc.T("gfx.far") + ": " + Loc.T(far ? "gfx.on" : "gfx.off");
+        bool newFar = MenuNav.Toggle(far, farText, buttonStyle);
+
+        if (newFar != far)
+            GraphicsSettings.FarTerrain = newFar;
+
+        if (far)
+        {
+            GUILayout.Label(Loc.T("gfx.fardist", Mathf.RoundToInt(GraphicsSettings.FarDistance)), labelStyle);
+
+            float fd = MenuNav.Slider(GraphicsSettings.FarDistance, 500f, 20000f, 500f, GUILayout.Height(28f));
+            GraphicsSettings.FarDistance = Mathf.Round(fd / 500f) * 500f;
+        }
+
+        GUILayout.Space(10f);
+
+        // ----- Schatten -----
+        GUILayout.Label(Loc.T("gfx.shadows"), labelStyle);
+
+        GUILayout.BeginHorizontal();
+
+        string[] shadowNames = { Loc.T("gfx.shadows.off"), Loc.T("gfx.shadows.hard"), Loc.T("gfx.shadows.soft") };
+
+        for (int i = 0; i < shadowNames.Length; i++)
+        {
+            bool selected = GraphicsSettings.ShadowMode == i;
+
+            if (MenuNav.Toggle(selected, shadowNames[i], buttonStyle) && !selected)
+                GraphicsSettings.ShadowMode = i;
+        }
+
+        GUILayout.EndHorizontal();
+
+        if (GraphicsSettings.ShadowMode != GraphicsSettings.ShadowOff)
+        {
+            GUILayout.Space(8f);
+            GUILayout.Label(Loc.T("gfx.shadowdist", Mathf.RoundToInt(GraphicsSettings.ShadowDistance)), labelStyle);
+
+            float dist = MenuNav.Slider(GraphicsSettings.ShadowDistance, 10f, 200f, 10f, GUILayout.Height(28f));
+            GraphicsSettings.ShadowDistance = Mathf.Round(dist / 10f) * 10f;
+
+            GUILayout.Space(8f);
+            GUILayout.Label(Loc.T("gfx.cascades", GraphicsSettings.Cascades), labelStyle);
+
+            GUILayout.BeginHorizontal();
+            int[] cascadeValues = { 1, 2, 4 };
+
+            for (int i = 0; i < cascadeValues.Length; i++)
+            {
+                bool selected = GraphicsSettings.Cascades == cascadeValues[i];
+
+                if (MenuNav.Toggle(selected, cascadeValues[i].ToString(), buttonStyle) && !selected)
+                    GraphicsSettings.Cascades = cascadeValues[i];
+            }
+
+            GUILayout.EndHorizontal();
+        }
+
+        GUILayout.Space(12f);
+
+        // ----- Vegetation -----
+        bool veg = GraphicsSettings.Vegetation;
+        string vegText = Loc.T("gfx.vegetation") + ": " + Loc.T(veg ? "gfx.on" : "gfx.off");
+        bool newVeg = MenuNav.Toggle(veg, vegText, buttonStyle);
+
+        if (newVeg != veg)
+            GraphicsSettings.Vegetation = newVeg;
+
+        if (veg)
+        {
+            GUILayout.Space(8f);
+            GUILayout.Label(Loc.T("gfx.vegrange", Mathf.RoundToInt(GraphicsSettings.VegetationRange * 100f)), labelStyle);
+
+            float range = MenuNav.Slider(GraphicsSettings.VegetationRange, 0.3f, 4f, 0.1f, GUILayout.Height(28f));
+            GraphicsSettings.VegetationRange = Mathf.Round(range / 0.1f) * 0.1f;
+
+            GUILayout.Space(8f);
+            GUILayout.Label(Loc.T("gfx.grassdensity", Mathf.RoundToInt(GraphicsSettings.GrassDensity * 100f)), labelStyle);
+
+            float dens = MenuNav.Slider(GraphicsSettings.GrassDensity, 0.2f, 1.5f, 0.1f, GUILayout.Height(28f));
+            GraphicsSettings.GrassDensity = Mathf.Round(dens / 0.1f) * 0.1f;
+
+            GUILayout.Space(8f);
+
+            bool ts = GraphicsSettings.TreeShadows;
+            string tsText = Loc.T("gfx.treeshadows") + ": " + Loc.T(ts ? "gfx.on" : "gfx.off");
+            bool newTs = MenuNav.Toggle(ts, tsText, buttonStyle);
+
+            if (newTs != ts)
+                GraphicsSettings.TreeShadows = newTs;
+        }
+
+        GUILayout.EndScrollView();
+
+        GUILayout.Space(6f);
+
+        GUILayout.BeginHorizontal();
+
+        if (MenuNav.Button(Loc.T("gfx.reset"), buttonStyle))
+        {
+            resetPage = 5;
+            resetConfirm = 1;
+        }
+
+        if (MenuNav.Button(Loc.T("settings.close"), buttonStyle))
+            Close();
+
+        GUILayout.EndHorizontal();
     }
 
     // Inhalt des Menues. Weitere Einstellungen hier unten ergaenzen.
@@ -757,6 +985,12 @@ public class SettingsMenu : MonoBehaviour
             return;
         }
 
+        if (resetConfirm > 0)
+        {
+            DrawResetConfirm();
+            return;
+        }
+
         GUILayout.Label(Loc.T("settings.title"), titleStyle);
         GUILayout.Space(8f);
 
@@ -778,8 +1012,23 @@ public class SettingsMenu : MonoBehaviour
         if (MenuNav.Toggle(page == 3, Loc.T("keys.page"), buttonStyle) && page != 3)
             page = 3;
 
+        if (MenuNav.Toggle(page == 4, Loc.T("loc.page"), buttonStyle) && page != 4)
+        {
+            page = 4;
+            LocEditorPanel.Open();
+        }
+
+        if (MenuNav.Toggle(page == 5, Loc.T("gfx.page"), buttonStyle) && page != 5)
+            page = 5;
+
         GUILayout.EndHorizontal();
         GUILayout.Space(10f);
+
+        if (page == 5)
+        {
+            DrawGraphics();
+            return;
+        }
 
         if (page == 1)
         {
@@ -796,6 +1045,12 @@ public class SettingsMenu : MonoBehaviour
         if (page == 3)
         {
             DrawKeys();
+            return;
+        }
+
+        if (page == 4)
+        {
+            DrawTexts();
             return;
         }
 
@@ -937,7 +1192,10 @@ public class SettingsMenu : MonoBehaviour
         GUILayout.BeginHorizontal();
 
         if (MenuNav.Button(Loc.T("settings.reset"), buttonStyle))
-            GameSettings.ResetAll();
+        {
+            resetPage = 0;
+            resetConfirm = 1;
+        }
 
         // Zurueck zum Hauptmenue (nur, wenn eines in der Szene ist).
         if (MainMenu.Exists && MenuNav.Button(Loc.T("mainmenu.tomenu"), buttonStyle))

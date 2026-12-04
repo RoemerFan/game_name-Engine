@@ -47,6 +47,70 @@ public class AutoWire : MonoBehaviour, ISaveable
         Wire();
     }
 
+    // ---------- Vorschau im Editor ----------
+
+    [Header("Vorschau im Editor")]
+    [Tooltip("Zeichnet das Kabel (Durchhang, Stecker) auch ausserhalb des Spiels in der Szenenansicht.")]
+    [SerializeField] private bool previewInEditor = true;
+
+    // Wird von Unity in der Szenenansicht aufgerufen (nur im Editor sichtbar, kostet im Spiel nichts).
+    // Es ist eine Naeherung: Gelb = Kabel, Kugeln = Stecker, Rot = es wurde nichts gefunden.
+    private void OnDrawGizmos()
+    {
+        if (!previewInEditor || Application.isPlaying)
+            return;
+
+        Port mine = lampPort != null ? lampPort : FindOwnPort();
+        Port target = socket != null ? socket : (mine != null ? FindNearestSocket(mine) : null);
+
+        if (mine == null || target == null)
+        {
+            Gizmos.color = Color.red;
+            Gizmos.DrawWireSphere(transform.position, 0.1f);
+            return;
+        }
+
+        // Kabelweg: Stummel aus dem Port heraus, dann haengt das Kabel durch.
+        Vector3 a = mine.transform.position;
+        Vector3 b = target.transform.position;
+        Vector3 a2 = a + mine.transform.forward * stubLength;
+        Vector3 b2 = b + target.transform.forward * stubLength;
+
+        float distance = Vector3.Distance(a2, b2);
+        float sag = Mathf.Min(maxSag, sagPerMeter * distance);
+
+        Gizmos.color = cableColor;
+        Gizmos.DrawLine(a, a2);
+        Gizmos.DrawLine(b, b2);
+
+        Vector3 previous = a2;
+        const int steps = 16;
+
+        for (int i = 1; i <= steps; i++)
+        {
+            float t = i / (float)steps;
+            Vector3 p = Vector3.Lerp(a2, b2, t) + Vector3.down * (sag * 4f * t * (1f - t));
+            Gizmos.DrawLine(previous, p);
+            previous = p;
+        }
+
+        // Stecker (so gross wie im Spiel, bei duennen Kabeln kleiner) und Richtung der Ports.
+        DrawPlug(mine);
+        DrawPlug(target);
+    }
+
+    private void DrawPlug(Port p)
+    {
+        float factor = (p.CableSize == PortCableSize.Small ? 0.45f : 1f) * p.PlugScale;
+        float radius = PowerPlugVisual.PlugRadius * factor;
+        Vector3 start = p.transform.position + p.transform.TransformVector(p.PlugOffset);
+        Vector3 end = start + p.transform.forward * (PowerPlugVisual.PlugLength * factor);
+
+        Gizmos.color = new Color(0.95f, 0.75f, 0.1f);
+        Gizmos.DrawWireSphere(end, radius);
+        Gizmos.DrawLine(start, end);
+    }
+
     // Verbindet Lampe und Anschluss (kann auch spaeter von Hand aufgerufen werden).
     public void Wire()
     {
@@ -73,6 +137,8 @@ public class AutoWire : MonoBehaviour, ISaveable
         PowerGrid.Link(mine, target);
         wiredA = mine;
         wiredB = target;
+        mine.AddAutoLink(1);     // beide Enden zeigen jetzt einen Stecker
+        target.AddAutoLink(1);
 
         StartCoroutine(CheckOwner());
 
@@ -115,6 +181,12 @@ public class AutoWire : MonoBehaviour, ISaveable
     {
         if (wiredA != null && wiredB != null)
             PowerGrid.Unlink(wiredA, wiredB);
+
+        if (wiredA != null)
+            wiredA.AddAutoLink(-1);
+
+        if (wiredB != null)
+            wiredB.AddAutoLink(-1);
 
         wiredA = null;
         wiredB = null;

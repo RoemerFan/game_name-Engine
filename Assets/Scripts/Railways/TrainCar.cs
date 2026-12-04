@@ -29,6 +29,11 @@ public abstract class TrainCar : MonoBehaviour
     [Tooltip("Abstand zwischen Vorder- und Hinterachse (Meter). Hat das Fahrzeug DREHGESTELLE (TrainBogie), ist das der " +
              "Abstand zwischen den beiden Drehzapfen (Mitte vorderes Drehgestell bis Mitte hinteres).")]
     public float wheelBase = 2f;
+    [Tooltip("AN: Die Achsen werden beim Start am Modell gemessen (Drehgestell-Zapfen, sonst die aeussersten Raeder), und " +
+             "'Wheel Base' sowie die Lage des Ursprungs zwischen den Achsen werden daraus berechnet. So liegen vordere und " +
+             "hintere Achse in Kurven genau auf dem Gleis, auch wenn der Ursprung des Modells nicht in der Mitte liegt oder der " +
+             "Wert 'Wheel Base' nicht stimmt. AUS: der Wert 'Wheel Base' unten gilt (wie bisher).")]
+    public bool measureAxles = false;
     [Tooltip("Hoehe des Ursprungs ueber dem Gleisbett. 0,39 = Schienen-Oberkante.")]
     public float heightOffset = 0.39f;
 
@@ -64,10 +69,40 @@ public abstract class TrainCar : MonoBehaviour
              "Spieler und Gegenstaende nicht blockiert.")]
     public bool couplerKeepModelColliders = false;
 
+    [Header("Kuppelstange (zwischen gekuppelten Fahrzeugen)")]
+    [Tooltip("An: Zwischen gekuppelten Fahrzeugen liegt eine Stange auf den Kupplungsstiften (siehe CouplingBar).")]
+    public bool showCouplingBar = true;
+
+    [Tooltip("Optional: eigenes Modell der Stange. Mitte = Drehpunkt, Laenge entlang der Z-Achse. Leer = Platzhalter.")]
+    public GameObject couplingBarPrefab;
+
+    [Tooltip("Abstand der beiden Langloch-MITTEN der Stange (Meter).")]
+    public float barSlotSpacing = 0.9f;
+
+    [Tooltip("Laenge eines Langlochs (Meter). Das ist der Spielraum, in dem die Stifte in der Stange gleiten.")]
+    public float barSlotLength = 0.3f;
+
+    [Tooltip("Hoehe der Stange ueber der Stiftposition (Meter), damit sie auf den Stiften aufliegt.")]
+    public float barHeightOffset = 0.05f;
+
+    [Tooltip("Wie stark die Stange beim Beschleunigen/Bremsen rutscht (Meter pro m/s^2). 0 = rutscht nicht.")]
+    public float barSlideInertia = 0.08f;
+
+    [Tooltip("Wie traege das Rutschen ist (Sekunden). Groesser = traeger.")]
+    public float barSlideSmoothing = 0.15f;
+
     [Header("Mitfahrer")]
     [Tooltip("Bereich (Mitte relativ zum Wagen), in dem Spieler und Gegenstaende mitgenommen werden.")]
     public Vector3 riderOffset = new Vector3(0f, 1.2f, -0.7f);
     public Vector3 riderHalfExtents = new Vector3(0.9f, 1.2f, 2.8f);
+
+    [Tooltip("An: Mitfahrer drehen sich in Kurven mit dem Wagen mit (die Blickrichtung bleibt relativ zum Wagen gleich). " +
+             "Aus: Nur die Position wird mitgenommen, die Blickrichtung bleibt in der Welt gleich.")]
+    public bool turnRidersWithCar = true;
+
+    [Tooltip("Festhalten (Taste): Abstand zum Rand des Mitfahr-Bereichs in Metern, den der Spieler einhaelt. " +
+             "Ragt der Bereich ueber die echte Standflaeche hinaus, hier vergroessern (oder die Box oben verkleinern).")]
+    public float holdEdgeMargin = 0.35f;
 
     [Tooltip("An: Im Editor wird der Mitfahr-Bereich als gruene Box angezeigt (Scene-Ansicht, Gizmos muessen an sein). " +
              "So siehst du, wo man mitfaehrt und wo die Taste zum Festhalten (TrainRiderLock) gilt.")]
@@ -232,11 +267,58 @@ public abstract class TrainCar : MonoBehaviour
         body.rotation = rot;
     }
 
+    // Lage der Achsmitte entlang der Fahrzeug-Laengsachse (Meter, 0 = Ursprung liegt zwischen den Achsen).
+    private float axleCenterZ;
+    private bool axlesMeasured;
+
+    public float AxleCenterZ { get { return axleCenterZ; } }
+
+    // Misst bei Bedarf einmal die Achsen am Modell (siehe "Measure Axles").
+    private void EnsureAxles()
+    {
+        if (!measureAxles || axlesMeasured)
+            return;
+
+        axlesMeasured = true;
+
+        float zMin = float.MaxValue, zMax = float.MinValue;
+
+        // 1) Drehgestelle: Abstand der Drehzapfen
+        TrainBogie[] bogies = GetComponentsInChildren<TrainBogie>(true);
+
+        foreach (TrainBogie b in bogies)
+        {
+            float z = transform.InverseTransformPoint(b.PivotPosition).z;
+            zMin = Mathf.Min(zMin, z);
+            zMax = Mathf.Max(zMax, z);
+        }
+
+        // 2) sonst die aeussersten Raeder
+        if (!(zMax - zMin > 0.3f))
+        {
+            zMin = float.MaxValue;
+            zMax = float.MinValue;
+
+            TrainWheels wheels = GetComponentInChildren<TrainWheels>(true);
+
+            if (wheels == null || !wheels.GetWheelZRange(transform, out zMin, out zMax))
+                return;
+        }
+
+        if (zMax - zMin < 0.3f)
+            return;   // unplausibel: Wert aus dem Inspector behalten
+
+        wheelBase = zMax - zMin;
+        axleCenterZ = (zMax + zMin) * 0.5f;
+    }
+
     // Wo steht der Wagen, wenn seine Mitte bei "at" ist? false, wenn eine Achse ueber das Gleisende ragt.
     private bool TryPose(TrackNetwork net, TrackPos at, out Vector3 center, out Quaternion rot)
     {
         center = transform.position;
         rot = transform.rotation;
+
+        EnsureAxles();
 
         TrackPos front = at, rear = at;
 
@@ -262,6 +344,10 @@ public abstract class TrainCar : MonoBehaviour
 
         center = (pf + pr) * 0.5f + Vector3.up * heightOffset;
         rot = Quaternion.LookRotation(forward.normalized, Vector3.up);
+
+        // Liegt der Ursprung nicht zwischen den Achsen (Measure Axles), den Wagen so verschieben, dass die Achsen auf dem Gleis stehen.
+        if (axleCenterZ != 0f)
+            center -= rot * Vector3.forward * axleCenterZ;
 
         return okFront && okRear;
     }
@@ -683,7 +769,16 @@ public abstract class TrainCar : MonoBehaviour
         CarCoupler[] existing = GetComponentsInChildren<CarCoupler>(true);
 
         for (int i = 0; i < existing.Length; i++)
+        {
             existing[i].car = this;
+
+            if (existing[i].GetComponent<CouplingBar>() == null)
+            {
+                CouplingBar eb = existing[i].gameObject.AddComponent<CouplingBar>();
+                eb.car = this;
+                eb.end = existing[i].end;
+            }
+        }
 
         if (existing.Length > 0)
             return;
@@ -702,6 +797,10 @@ public abstract class TrainCar : MonoBehaviour
             CarCoupler coupler = g.AddComponent<CarCoupler>();
             coupler.car = this;
             coupler.end = end;
+
+            CouplingBar bar = g.AddComponent<CouplingBar>();
+            bar.car = this;
+            bar.end = end;
 
             // Eigenes Modell (falls eingesetzt): an den Griff setzen, hinten um 180 Grad gedreht.
             GameObject modelPrefab = end == 0 ? couplerModel : (couplerModelRear != null ? couplerModelRear : couplerModel);
@@ -806,7 +905,24 @@ public abstract class TrainCar : MonoBehaviour
                 PlayerOnBoard = true;
             }
         }
+
+        // Wer sich festhaelt, wird immer mitgenommen (auch bei sehr hohem Tempo oder im Sprung).
+        if (riderLock == null)
+            riderLock = GetComponent<TrainRiderLock>();
+
+        if (riderLock != null)
+        {
+            CharacterController held = riderLock.LockedPlayer;
+
+            if (held != null && !riders.Contains(held))
+            {
+                riders.Add(held);
+                PlayerOnBoard = true;
+            }
+        }
     }
+
+    private TrainRiderLock riderLock;
 
     // Nimmt die Spieler mit: Verschiebung PLUS Drehung um die Wagenmitte (Kurven).
     private void CarryRiders(Vector3 oldPos, Vector3 newPos, Quaternion oldRot, Quaternion newRot)
@@ -826,6 +942,11 @@ public abstract class TrainCar : MonoBehaviour
             Vector3 target = newPos + turn * (p - oldPos);
 
             controller.Move(target - p);
+
+            // Blickrichtung mitdrehen: Faehrt der Zug eine Kurve, dreht sich der Spieler mit
+            // (er schaut weiter in dieselbe Richtung relativ zum Wagen).
+            if (turnRidersWithCar)
+                controller.transform.Rotate(0f, yawDelta, 0f, Space.World);
         }
     }
 

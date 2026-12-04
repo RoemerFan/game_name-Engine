@@ -29,7 +29,7 @@ public class FurnaceInlet : MonoBehaviour
         ItemTag tag = other.GetComponentInParent<ItemTag>();
 
         // Dieselkanister gehoeren nicht in den Ofen.
-        if (pickup is FuelCanister || pickup is DigTool)
+        if (pickup is FuelCanister || pickup is DigTool || (pickup != null && pickup.UsesPrimary))
             return;
 
         // Ohne Markierung gilt ein Gegenstand als Kohle (nur wenn man ihn aufheben kann).
@@ -50,6 +50,10 @@ public class FurnaceInlet : MonoBehaviour
         {
             return;
         }
+
+        // Holzkohle zaehlt im Ofen wie Kohle.
+        if (kind == ItemKind.Charcoal)
+            kind = ItemKind.Coal;
 
         // Nur Kohle und Erz werden angenommen.
         if (kind != ItemKind.Coal && kind != ItemKind.Ore)

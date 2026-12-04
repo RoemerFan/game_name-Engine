@@ -30,7 +30,7 @@ public class Elevator : MonoBehaviour, IPowerConsumer, ISaveable
 
     [Tooltip("Optional: Namen der Etagen, z. B. EG, 1. OG. Leer = 'Etage 1, 2, ...'. " +
              "Texte mit @ werden uebersetzt.")]
-    [SerializeField] private string[] floorNames;
+    [LocKey, SerializeField] private string[] floorNames;
 
     [Header("Bewegung")]
     [Tooltip("Hoechstgeschwindigkeit in Metern pro Sekunde.")]

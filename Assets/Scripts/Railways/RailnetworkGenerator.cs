@@ -1166,9 +1166,39 @@ public class RailNetworkGenerator
                 if (dev > maxCutFill)
                     continue;
 
+                // Haenge neben der Strecke: Dort wuerde eine Boeschung (Einschnitt bzw. Damm) bis zum Gleis reichen.
+                // Gemessen wird, wie weit das Gelaende 6 m und 12 m seitlich ueber die erlaubte Boeschung hinausragt.
+                float sideExcess = 0f;
+                float slopeAllowed = Mathf.Max(0.15f, tm.Network != null && world != null ? world.maxBackfillSlope : 0.6f);
+
+                if (tm.railMaxSideCut > 0f)
+                {
+                    for (int k = 1; k <= 2; k++)
+                    {
+                        float f = k == 2 ? 1f : 0.5f;
+                        float px = s.x + dir.x * step * f;
+                        float pz = s.z + dir.z * step * f;
+                        float py = Mathf.Lerp(s.y, ny, f);
+
+                        for (int o = 1; o <= 2; o++)
+                        {
+                            float off = o * 6f;
+                            float cone = slopeAllowed * (off - 2.5f);
+                            float hp = Mathf.Abs(world.GetNaturalHeight(px + side.x * off, pz + side.z * off) - py);
+                            float hm = Mathf.Abs(world.GetNaturalHeight(px - side.x * off, pz - side.z * off) - py);
+                            sideExcess = Mathf.Max(sideExcess, Mathf.Max(hp, hm) - cone);
+                        }
+                    }
+
+                    sideExcess = Mathf.Max(0f, sideExcess);
+
+                    if (sideExcess > tm.railMaxSideCut)
+                        continue;
+                }
+
                 // Kosten: Weg, Erdarbeiten, Hoehenaenderung, ein bisschen Abneigung gegen Kurven.
                 float w = tm.railTerrainFollowing;
-                float cost = step * (1f + w * dev + 0.5f * w * dev * dev) + Mathf.Abs(ny - s.y) * 4f + Mathf.Abs(turn) * 0.08f;
+                float cost = step * (1f + w * dev + 0.5f * w * dev * dev + w * (0.5f * sideExcess + 0.15f * sideExcess * sideExcess)) + Mathf.Abs(ny - s.y) * 4f + Mathf.Abs(turn) * 0.08f;
                 float g = s.g + cost;
 
                 long key = Key(nx, nz, nyaw);

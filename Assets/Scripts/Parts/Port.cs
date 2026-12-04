@@ -115,6 +115,12 @@ public class Port : MonoBehaviour
     public float PlugScale => plugScale;
     public Vector3 PlugOffset => plugOffset;
     public bool HidePlugVisual => hidePlugVisual;
+
+    // Blendet Steckdose und Stecker per Skript aus (fuer interne Ports, die zur Laufzeit entstehen).
+    public void SetHidePlugVisual(bool hide)
+    {
+        hidePlugVisual = hide;
+    }
     public IPortOwner Owner => owner;
     public Port Connected { get; private set; }
     // Belegt = ein Kabel steckt, ODER ein durchgebrannter Kabelrest steckt noch im Port.
@@ -156,6 +162,16 @@ public class Port : MonoBehaviour
 
     // Zaehlt hoch, sobald irgendwo eine Verbindung entsteht oder getrennt wird.
     public static int ConnectionVersion { get; private set; }
+
+    // Wie viele AutoWire-Verbindungen (Lampen, die sich selbst anschliessen) enden an diesem Port?
+    // Solange es welche gibt, zeigt der Port einen Stecker statt der leeren Steckdose.
+    public int AutoLinks { get; private set; }
+
+    public void AddAutoLink(int delta)
+    {
+        AutoLinks = Mathf.Max(0, AutoLinks + delta);
+        ConnectionVersion++;
+    }
 
     private void Reset()
     {

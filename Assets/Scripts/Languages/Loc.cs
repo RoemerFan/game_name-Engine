@@ -180,7 +180,152 @@ public static class Loc
             return new Dictionary<string, string>();
         }
 
-        return Parse(file.text);
+        Dictionary<string, string> table = Parse(file.text);
+
+        // Im fertigen Spiel gespeicherte Aenderungen (Reiter "Texte" im Einstellungsmenue) liegen im Benutzerordner
+        // und ueberschreiben die mitgelieferten Texte. Im Editor werden die Projektdateien direkt geaendert.
+        if (!Application.isEditor)
+        {
+            string path = OverridePath(code);
+
+            if (System.IO.File.Exists(path))
+            {
+                try
+                {
+                    foreach (KeyValuePair<string, string> pair in Parse(System.IO.File.ReadAllText(path, System.Text.Encoding.UTF8)))
+                        table[pair.Key] = pair.Value;
+                }
+                catch (System.Exception e)
+                {
+                    Debug.LogWarning("Textdatei konnte nicht gelesen werden: " + path + " (" + e.Message + ")");
+                }
+            }
+        }
+
+        return table;
+    }
+
+    // ---------- Texte im Spiel bearbeiten ----------
+
+    // Ordner fuer die im Spiel geaenderten Texte (nur im fertigen Spiel).
+    public static string OverrideFolder
+    {
+        get { return System.IO.Path.Combine(Application.persistentDataPath, "Localization"); }
+    }
+
+    static string OverridePath(string code)
+    {
+        return System.IO.Path.Combine(OverrideFolder, code + ".txt");
+    }
+
+    // Ordner, in den der Reiter "Texte" speichert: im Editor die Projektdateien, sonst der Benutzerordner.
+    public static string SaveFolder
+    {
+        get
+        {
+            return Application.isEditor
+                ? System.IO.Path.Combine(Application.dataPath, "Resources/Localization")
+                : OverrideFolder;
+        }
+    }
+
+    // Komplette Tabelle einer Sprache (mitgelieferte Texte + Aenderungen). Zeilenumbrueche bleiben als "\n" im Text,
+    // so wie sie in der Datei stehen (praktisch zum Bearbeiten).
+    public static Dictionary<string, string> LoadTable(string code)
+    {
+        Dictionary<string, string> table = LoadFile(code);
+        Dictionary<string, string> raw = new Dictionary<string, string>();
+
+        foreach (KeyValuePair<string, string> pair in table)
+            raw[pair.Key] = pair.Value.Replace("\n", "\\n");
+
+        return raw;
+    }
+
+    // Uebernimmt einen geaenderten Text sofort im laufenden Spiel.
+    public static void Patch(string code, string key, string rawValue)
+    {
+        EnsureLoaded();
+        string value = rawValue.Replace("\\n", "\n");
+
+        if (code == FallbackCode && fallback != null)
+            SetOrRemove(fallback, key, value);
+
+        if (code == loadedCode && current != null && current != fallback)
+            SetOrRemove(current, key, value);
+    }
+
+    static void SetOrRemove(Dictionary<string, string> table, string key, string value)
+    {
+        if (value.Length == 0)
+            table.Remove(key);
+        else
+            table[key] = value;
+    }
+
+    // Schreibt geaenderte Texte einer Sprache in die Datei (Zeilen werden ersetzt, neue am Ende angehaengt;
+    // leerer Wert = Zeile entfernen). Rueckgabe: der Dateipfad.
+    public static string SaveChanges(string code, Dictionary<string, string> changes)
+    {
+        string folder = SaveFolder;
+        System.IO.Directory.CreateDirectory(folder);
+        string path = System.IO.Path.Combine(folder, code + ".txt");
+
+        List<string> output = new List<string>();
+        HashSet<string> done = new HashSet<string>();
+
+        if (System.IO.File.Exists(path))
+        {
+            foreach (string rawLine in System.IO.File.ReadAllText(path, System.Text.Encoding.UTF8).Split('\n'))
+            {
+                string line = rawLine.Trim('\r', '\uFEFF');
+                int eq = line.IndexOf('=');
+
+                if (line.Length == 0 || line.TrimStart()[0] == '#' || eq <= 0)
+                {
+                    output.Add(line);
+                    continue;
+                }
+
+                string key = line.Substring(0, eq).Trim();
+                string value;
+
+                if (changes.TryGetValue(key, out value))
+                {
+                    done.Add(key);
+
+                    if (value.Length > 0)
+                        output.Add(key + "=" + value);
+                }
+                else
+                {
+                    output.Add(line);
+                }
+            }
+        }
+
+        while (output.Count > 0 && output[output.Count - 1].Length == 0)
+            output.RemoveAt(output.Count - 1);
+
+        bool header = false;
+
+        foreach (KeyValuePair<string, string> pair in changes)
+        {
+            if (done.Contains(pair.Key) || pair.Value.Length == 0)
+                continue;
+
+            if (!header)
+            {
+                output.Add("");
+                output.Add("# ---------- Changed in game ----------");
+                header = true;
+            }
+
+            output.Add(pair.Key + "=" + pair.Value);
+        }
+
+        System.IO.File.WriteAllText(path, string.Join("\n", output.ToArray()) + "\n", new System.Text.UTF8Encoding(false));
+        return path;
     }
 
     // Liest Zeilen der Form  schluessel=Text.  Leere Zeilen und Zeilen mit #

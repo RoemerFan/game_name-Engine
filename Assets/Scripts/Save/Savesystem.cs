@@ -785,15 +785,25 @@ public class SaveSystem : MonoBehaviour
         foreach (ItemRecord rec in data.items)
         {
             GameObject prefab = FindItemPrefab(rec.prefab);
+            GameObject item;
 
-            if (prefab == null)
+            if (prefab != null)
             {
-                Debug.LogWarning("Spielstand: Gegenstand nicht gefunden (SaveSystem > Item Prefabs): " + rec.prefab);
-                continue;
+                item = Instantiate(prefab, rec.position, rec.rotation);
+                item.name = prefab.name;
+            }
+            else
+            {
+                // Selbstgebaute Gegenstaende (Holzstamm, Holzkohle) brauchen kein Prefab.
+                item = RuntimeItems.Create(rec.prefab, rec.position, rec.rotation);
+
+                if (item == null)
+                {
+                    Debug.LogWarning("Spielstand: Gegenstand nicht gefunden (SaveSystem > Item Prefabs): " + rec.prefab);
+                    continue;
+                }
             }
 
-            GameObject item = Instantiate(prefab, rec.position, rec.rotation);
-            item.name = prefab.name;
             ApplyStates(item, rec.states);
 
             // Beitritt im Mehrspieler: die Nummer des Hosts uebernehmen.

@@ -3,3 +3,4 @@
 # de.txt kopieren und die rechte Seite uebersetzen) und hier eine Zeile ergaenzen.
 de=Deutsch
 en=English
+es=Español

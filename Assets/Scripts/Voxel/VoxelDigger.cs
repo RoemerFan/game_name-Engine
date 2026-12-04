@@ -142,7 +142,10 @@ public class VoxelDigger : MonoBehaviour
 
         blocked = IsMachineInTheWay();
 
-        if (!blocked && GameInput.Held(GameAction.Primary) && BlockInfo.IsDiggable(targetMaterial))
+        CollectibleCoal heldItem = CoalPickup.LocalHeldItem;
+        bool heldUsesPrimary = heldItem != null && heldItem.UsesPrimary;
+
+        if (!blocked && !heldUsesPrimary && GameInput.Held(GameAction.Primary) && BlockInfo.IsDiggable(targetMaterial))
         {
             // Je haerter das Material, desto laenger dauert ein Grabvorgang.
             float speed = digSpeed * (tool != null ? tool.SpeedFor(targetMaterial) : 1f);

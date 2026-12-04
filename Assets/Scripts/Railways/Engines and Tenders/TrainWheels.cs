@@ -122,6 +122,34 @@ public class TrainWheels : MonoBehaviour
         Collect();
     }
 
+    // Vordere und hintere Radachse in Fahrtrichtung (z im Raum von "reference"), gemessen an den Raedern des Modells.
+    // false, wenn keine Raeder gefunden wurden. Wird von TrainCar fuer "Measure Axles" benutzt.
+    public bool GetWheelZRange(Transform reference, out float zMin, out float zMax)
+    {
+        zMin = float.MaxValue;
+        zMax = float.MinValue;
+
+        if (list.Count == 0)
+        {
+            if (car == null)
+                car = GetComponentInParent<TrainCar>();
+
+            Collect();
+        }
+
+        foreach (Entry e in list)
+        {
+            if (e.t == null || e.t.parent == null)
+                continue;
+
+            float z = reference.InverseTransformPoint(e.t.parent.TransformPoint(e.pivotParent)).z;
+            zMin = Mathf.Min(zMin, z);
+            zMax = Mathf.Max(zMax, z);
+        }
+
+        return zMax > zMin;
+    }
+
     // Raeder einsammeln (Radpaare, lose Liste oder Namenssuche).
     private void Collect()
     {

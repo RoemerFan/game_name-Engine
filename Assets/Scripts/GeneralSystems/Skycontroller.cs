@@ -104,6 +104,10 @@ public class SkyController : MonoBehaviour
     [Tooltip("Windrichtung in Grad.")]
     [SerializeField] private float windAngle = 30f;
 
+    // Fuer andere Systeme (z. B. Pflanzen im Wind): Tempo und Richtung (Grad) des Windes.
+    public float WindSpeed { get { return windSpeed; } }
+    public float WindAngle { get { return windAngle; } }
+
     [Header("Umgebungslicht")]
     [SerializeField] private Color ambientSkyDay = new Color(0.5f, 0.62f, 0.8f);
     [SerializeField] private Color ambientEquatorDay = new Color(0.5f, 0.52f, 0.55f);

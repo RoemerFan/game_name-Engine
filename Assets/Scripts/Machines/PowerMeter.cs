@@ -7,7 +7,7 @@ using UnityEngine;
 // Prefab: Modell mit festem Collider, dieses Skript, zwei Power-Ports.
 public class PowerMeter : MonoBehaviour, IPowerGate, ISaveable
 {
-    [SerializeField] private string label = "@meter.label";
+    [LocKey, SerializeField] private string label = "@meter.label";
 
     [Header("Debug-Anzeige")]
     [SerializeField] private bool showDebugInfo = true;

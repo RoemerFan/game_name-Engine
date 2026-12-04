@@ -104,6 +104,14 @@ public class BatteryItem : MonoBehaviour, ISaveable
 
     private void BuildVisual()
     {
+        // Schutz gegen Endlosschleife: Enthaelt das Modell selbst wieder eine BatteryItem (z. B. das Batterie-Prefab
+        // wurde als "Visual Prefab" eingetragen), wuerde jede Kopie die naechste erzeugen und Unity abstuerzen.
+        if (visualPrefab != null && visualPrefab.GetComponentInChildren<BatteryItem>(true) != null)
+        {
+            Debug.LogError("BatteryItem: 'Visual Prefab' darf selbst keine BatteryItem enthalten (Endlosschleife). Es wird ignoriert.", this);
+            visualPrefab = null;
+        }
+
         if (visualPrefab != null)
         {
             GameObject v = Instantiate(visualPrefab, transform);
@@ -136,6 +144,8 @@ public class BatteryItem : MonoBehaviour, ISaveable
 
     private void Update()
     {
+        TryInsertHeld();
+
         if (indicator == null)
             return;
 
@@ -156,6 +166,31 @@ public class BatteryItem : MonoBehaviour, ISaveable
         block.SetColor("_EmissionColor", col * indicatorBrightness);
         indicator.SetPropertyBlock(block);
     }
+
+    // In der Hand + Linksklick auf eine anvisierte Halterung = hineinsetzen (ohne Werfen).
+    private void TryInsertHeld()
+    {
+        CollectibleCoal c = GetComponent<CollectibleCoal>();
+
+        if (c == null || CoalPickup.LocalHeldItem != c)
+            return;
+
+        if (BuildingSystem.IsBuildingActive || Cursor.lockState != CursorLockMode.Locked)
+            return;
+
+        if (!GameInput.Pressed(GameAction.Primary))
+            return;
+
+        BatteryHolder holder = BatteryHolder.AimedHolder();
+
+        if (holder != null)
+            holder.InsertHeld(this);
+        else if (debugInsert)
+            Debug.Log("BatteryItem Linksklick: keine Halterung gefunden. " + BatteryHolder.DescribeAim(), this);
+    }
+
+    [Tooltip("An: Schreibt beim Linksklick in die Konsole, warum keine Halterung gefunden wurde.")]
+    public bool debugInsert = true;
 
     public void SaveState(StateBag bag)
     {

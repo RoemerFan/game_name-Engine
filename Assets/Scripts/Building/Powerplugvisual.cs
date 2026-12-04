@@ -177,7 +177,8 @@ public class PowerPlugVisual : MonoBehaviour
     {
         shownVersion = Port.ConnectionVersion;
 
-        bool connected = port != null && port.IsConnected;
+        // Auch AutoWire-Verbindungen (Lampen) zaehlen: Dort steckt ebenfalls ein Stecker.
+        bool connected = port != null && (port.IsConnected || port.AutoLinks > 0);
 
         // Universelle Ports zeigen nur dann Steckdose/Stecker, wenn sie gerade Strom sind.
         bool isPower = port != null && port.Medium == PortMedium.Power && !port.HidePlugVisual;

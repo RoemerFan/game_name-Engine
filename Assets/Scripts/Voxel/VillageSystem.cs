@@ -168,6 +168,34 @@ public class VillageSystem : MonoBehaviour
     public float minDistanceFromSpawn = 30f;
     [Tooltip("Hoechster erlaubter Hoehenunterschied am Dorfplatz (Meter). Zu huegelige Stellen bekommen kein Dorf.")]
     public float maxHeightRange = 4f;
+    [Tooltip("Hoechste Abweichung (Meter) zwischen dem Dorfniveau und dem natuerlichen Gelaende unter einem Gebaeude, einer Strasse oder " +
+             "dem Stationsgleis. Ist sie groesser, probiert das Dorf andere Ausrichtungen aus und nimmt die mit dem wenigsten Erdarbeiten. " +
+             "0 = keine Pruefung.")]
+    public float maxPartDeviation = 2f;
+    [Tooltip("Das Stationsgleis eines Dorfes zeigt hoechstens so viele Grad (0 = aus) neben der Richtung zum naechsten Nachbardorf vorbei, " +
+             "damit die Strecke dorthin sauber abbiegen kann. 90 = beliebige Ausrichtung.")]
+    [Range(0f, 90f)] public float stationAlignAngle = 40f;
+    [Tooltip("Nachbardoerfer bis zu dieser Entfernung (Meter) werden fuer die Ausrichtung beachtet (etwa die laengste Strecke zwischen Bahnhoefen).")]
+    public float neighborAlignDistance = 650f;
+    [Tooltip("So viele andere Ausrichtungen werden hoechstens ausprobiert.")]
+    [Range(0, 11)] public int layoutYawTries = 8;
+    [Tooltip("An: Doerfer entstehen nur in echten Taelern (Talsohle der Gelaende-Taeler), nicht auf irgendeiner flachen Stelle. " +
+             "Gibt es in der Welt keine Taeler (Valley Width/Depth = 0), wird das ignoriert.")]
+    public bool onlyInValleys = true;
+    [Range(0f, 1f)]
+    [Tooltip("Wie tief im Tal der Dorfplatz liegen muss (0 = Talrand, 1 = genau Talmitte). Hoeher = nur mitten im Tal, aber seltener.")]
+    public float minValleyAmount = 0.55f;
+    [Tooltip("An: Doerfer entstehen nur in Taelern bzw. auf Ebenen, nicht auf Plateaus, Kuppen oder Huegeln (sonst muss viel Gelaende abgetragen werden).")]
+    public bool onlyInLowlands = true;
+    [Tooltip("Bis zu dieser Entfernung (Meter) wird die Umgebung des Dorfplatzes geprueft. Sollte groesser sein als die Hoehenzuege des Gelaendes.")]
+    public float lowlandRadius = 450f;
+    [Tooltip("Der Dorfplatz darf hoechstens so viele Meter ueber dem MITTLEREN Gelaende der Umgebung (bis 'Lowland Radius') liegen. " +
+             "Verhindert Doerfer auf Huegeln und Kuppen, auch wenn dort nicht viel tiefer liegt. Kleiner = strenger.")]
+    public float maxAboveSurroundings = 1f;
+    [Tooltip("Ein Messpunkt in der Umgebung zaehlt als 'tiefer', wenn er mindestens so viele Meter unter dem Dorfniveau liegt.")]
+    public float lowerMargin = 3f;
+    [Tooltip("Hoechster Anteil (0-1) tieferer Messpunkte in der Umgebung. Auf einem Plateau liegt fast alles tiefer; im Tal fast nichts. Kleiner = strenger.")]
+    [Range(0f, 1f)] public float maxLowerFraction = 0.2f;
 
     [Header("Dorf-Modus")]
     [Tooltip("Infinite: theoretisch unendlich viele Doerfer. Limited: nur wenige Doerfer in einem Umkreis um das Startdorf.")]
@@ -233,7 +261,7 @@ public class VillageSystem : MonoBehaviour
     [Tooltip("Waren, die Doerfer herstellen oder brauchen (Grundlage fuer Auftraege). Mindestens 3 eintragen.")]
     public List<string> goods = new List<string>
     {
-        "Coal", "IronOre", "IronIngots", "Wood", "Food", "Tools"
+        "Coal", "IronOre", "IronIngots", "Wood", "Charcoal", "Food", "Tools"
     };
 
     [Header("Wirtschaft")]
@@ -254,6 +282,7 @@ public class VillageSystem : MonoBehaviour
         new VillageGoodPrice { good = "IronOre",    basePrice = 8f },
         new VillageGoodPrice { good = "IronIngots", basePrice = 40f },
         new VillageGoodPrice { good = "Wood",       basePrice = 6f },
+        new VillageGoodPrice { good = "Charcoal",   basePrice = 9f },
         new VillageGoodPrice { good = "Food",       basePrice = 10f },
         new VillageGoodPrice { good = "Tools",      basePrice = 60f }
     };
@@ -298,6 +327,9 @@ public class VillageSystem : MonoBehaviour
     [Range(3.5f, 8f)] public float stationLoopSpacing = 4.5f;
     [Tooltip("Zusaetzlicher Platz hinter dem Bahnhof fuer Bahnsteig und Gleis (Meter). Verkuerzt die Hauptstrasse entsprechend.")]
     public float stationDepthExtra = 9f;
+    [Tooltip("Abstand des Stationsgleises zur Rueckseite des Bahnhofsgebaeudes (Meter). Der Bahnsteig liegt 3 m davor. " +
+             "Groesser = mehr Platz zwischen Gebaeude und Gleis. Gilt nur fuer noch nicht gebaute Doerfer.")]
+    [Range(4f, 14f)] public float stationTrackDistance = 5.2f;
 
     [Header("Minen (Tagebau)")]
     [Tooltip("Dorf-Waren Coal / IronOre werden im Tagebau aus einem Vorkommen in dieser Entfernung (Meter) gefoerdert. " +
@@ -318,6 +350,9 @@ public class VillageSystem : MonoBehaviour
     [Header("Minen-Haltestelle")]
     [Tooltip("Baut neben jeder Verladestation ein kurzes Gleis mit Bahnsteig, das mit dem Bahnhof des Dorfes verbunden wird.")]
     public bool buildMineStops = true;
+    [Tooltip("Erst Minen, die mindestens so weit (Meter) vom Dorfrand entfernt sind, bekommen eine Haltestelle. " +
+             "Liegt die Mine naeher am Dorf, geht man zu Fuss (ein Bahnhof direkt neben dem Dorf waere sinnlos).")]
+    public float mineStopMinDistance = 90f;
     [Tooltip("Laenge des Haltestellen-Gleises (Meter).")]
     [Range(20f, 56f)] public float mineStopTrackLength = 32f;
 
@@ -497,7 +532,8 @@ public class VillageSystem : MonoBehaviour
     void OnColumnGenerating(Vector3 min, Vector3 max)
     {
         // Der Rand muss auch Boeschung und Uebergang abdecken, die ueber den Dorfradius hinausreichen.
-        EnsureRegionsIn(min, max, maxVillageRadius + backfillReach + flattenBlend + 5f);
+        float reachMargin = world != null ? Mathf.Max(backfillReach, world.backfillMaxReach) : backfillReach;
+        EnsureRegionsIn(min, max, maxVillageRadius + reachMargin + flattenBlend + 5f);
     }
 
     // Plant alle Regionen, die einen Bereich (plus Rand) beruehren.
@@ -831,11 +867,76 @@ public class VillageSystem : MonoBehaviour
         level = Mathf.Round(heights[heights.Count / 2] / 0.05f) * 0.05f;
     }
 
+    // Liegt der Dorfplatz im Tal / auf einer Ebene? Prueft 3 Ringe mit je 12 Punkten um die Mitte:
+    // Liegen zu viele davon deutlich tiefer als das Dorfniveau, steht der Platz auf einer Erhebung (Plateau, Kuppe).
+    bool IsLowland(float x, float z, float level)
+    {
+        if (!onlyInLowlands)
+            return true;
+
+        int lower = 0, total = 0;
+        float sum = 0f;
+
+        for (int ring = 1; ring <= 3; ring++)
+        {
+            float r = lowlandRadius * ring / 3f;
+
+            for (int k = 0; k < 12; k++)
+            {
+                float a = k * Mathf.PI * 2f / 12f + ring * 0.26f;   // Ringe leicht gegeneinander verdreht
+                float h = world.GetNaturalHeight(x + Mathf.Cos(a) * r, z + Mathf.Sin(a) * r);
+                total++;
+                sum += h;
+
+                if (h < level - lowerMargin)
+                    lower++;
+            }
+        }
+
+        // Nicht auf einem Huegel: das Dorfniveau darf nicht deutlich ueber dem Durchschnitt der Umgebung liegen.
+        if (level > sum / Mathf.Max(1, total) + maxAboveSurroundings)
+            return false;
+
+        return lower <= maxLowerFraction * total;
+    }
+
+    // Liegt der Platz mitten in einem Tal? Prueft die Mitte und vier Punkte rundherum (halber Dorfradius).
+    bool InValley(float x, float z)
+    {
+        if (!onlyInValleys)
+            return true;
+
+        if (world.ValleyAmount(x, z) < minValleyAmount)
+            return false;
+
+        float r = maxVillageRadius * 0.5f;
+        float sum = world.ValleyAmount(x + r, z) + world.ValleyAmount(x - r, z) +
+                    world.ValleyAmount(x, z + r) + world.ValleyAmount(x, z - r);
+
+        return sum * 0.25f >= minValleyAmount * 0.8f;
+    }
+
     // Das "normale" Dorf dieser Region (null = keines).
     VillagePlan BuildPlan(int rx, int rz)
     {
         int regionHash = Hash(world.seed, rx, rz);
         System.Random rnd = new System.Random(regionHash);
+
+        Vector3 c;
+        bool start;
+
+        if (!TryPickCenter(rx, rz, rnd, out c, out start))
+            return null;
+
+        return MakePlan(c, regionHash, rnd, false, start, null);
+    }
+
+    // Wo liegt das Dorf dieser Region (falls es eins gibt)? "rnd" muss frisch mit dem Regions-Hash angelegt sein; danach
+    // laeuft MakePlan mit demselben Zufallsstrom weiter.
+    bool TryPickCenter(int rx, int rz, System.Random rnd, out Vector3 center, out bool start)
+    {
+        center = Vector3.zero;
+        start = false;
         Vector3 spawn = world.SpawnPoint();
 
         // Modus Limited: Die Dorfmitten stehen vorher fest.
@@ -846,17 +947,23 @@ public class VillageSystem : MonoBehaviour
             LimitedSite site;
 
             if (!limitedSites.TryGetValue(RegionKey(rx, rz), out site) || site.outpost)
-                return null;
+                return false;
 
-            return MakePlan(site.center, regionHash, rnd, false, site.start, null);
+            center = site.center;
+            start = site.start;
+            return true;
         }
 
         // Startdorf: genau auf dem Startpunkt.
         if (startInVillage && rx == 0 && rz == 0)
-            return MakePlan(new Vector3(spawn.x, 0f, spawn.z), regionHash, rnd, false, true, null);
+        {
+            center = new Vector3(spawn.x, 0f, spawn.z);
+            start = true;
+            return true;
+        }
 
         if (rnd.NextDouble() > villageChance)
-            return null;
+            return false;
 
         Vector3 origin = GridOrigin();
 
@@ -868,7 +975,7 @@ public class VillageSystem : MonoBehaviour
         Vector3 bestCenter = Vector3.zero;
         float bestRange = float.MaxValue;
 
-        for (int attempt = 0; attempt < 6; attempt++)
+        for (int attempt = 0; attempt < 40; attempt++)
         {
             float x = origin.x + rx * regionSizeMeters + margin + (float)rnd.NextDouble() * span;
             float z = origin.z + rz * regionSizeMeters + margin + (float)rnd.NextDouble() * span;
@@ -884,8 +991,15 @@ public class VillageSystem : MonoBehaviour
             if (toSpawn.magnitude < minDistanceFromSpawn + maxVillageRadius * 0.5f)
                 continue;
 
+            // Zuerst die billige Talpruefung, dann erst die aufwendigere Messung.
+            if (!InValley(x, z))
+                continue;
+
             float range, level;
             MeasureTerrain(x, z, maxVillageRadius, out range, out level);
+
+            if (!IsLowland(x, z, level))
+                continue;
 
             if (range < bestRange)
             {
@@ -895,9 +1009,174 @@ public class VillageSystem : MonoBehaviour
         }
 
         if (bestRange > maxHeightRange)
-            return null;
+            return false;
 
-        return MakePlan(bestCenter, regionHash, rnd, false, false, null);
+        center = bestCenter;
+        return true;
+    }
+
+    // Plant alle Regionen, die ein Rechteck beruehren (fuer die Hoehenkarte, damit dort auch noch nicht besuchte Doerfer erscheinen).
+    public void EnsureArea(Vector3 min, Vector3 max)
+    {
+        if (world != null)
+            EnsureRegionsIn(min, max, 0f);
+    }
+
+    // Dorfmitten der Nachbarregionen (nur die Mitte, ohne das Dorf zu planen). Gemerkt, weil die Suche etwas kostet.
+    readonly Dictionary<long, Vector3> centerCache = new Dictionary<long, Vector3>();
+    readonly HashSet<long> noCenterCache = new HashSet<long>();
+
+    bool NeighborCenter(int rx, int rz, out Vector3 center)
+    {
+        long key = RegionKey(rx, rz);
+
+        if (centerCache.TryGetValue(key, out center))
+            return true;
+
+        if (noCenterCache.Contains(key))
+            return false;
+
+        bool start;
+        System.Random rnd = new System.Random(Hash(world.seed, rx, rz));
+
+        if (TryPickCenter(rx, rz, rnd, out center, out start))
+        {
+            centerCache[key] = center;
+            return true;
+        }
+
+        noCenterCache.Add(key);
+        return false;
+    }
+
+    // Richtung (waagerecht, Einheitsvektor) zum naechsten Nachbardorf innerhalb von "maxDist" Metern.
+    bool NearestNeighborDir(Vector3 center, float maxDist, out Vector2 dir)
+    {
+        dir = Vector2.zero;
+        int rx, rz;
+        RegionOf(center, out rx, out rz);
+        float best = maxDist;
+        bool found = false;
+
+        for (int dz = -2; dz <= 2; dz++)
+        {
+            for (int dx = -2; dx <= 2; dx++)
+            {
+                if (dx == 0 && dz == 0)
+                    continue;
+
+                Vector3 c;
+
+                if (!NeighborCenter(rx + dx, rz + dz, out c))
+                    continue;
+
+                Vector2 d = new Vector2(c.x - center.x, c.z - center.z);
+                float len = d.magnitude;
+
+                if (len < 1f || len >= best)
+                    continue;
+
+                best = len;
+                dir = d / len;
+                found = true;
+            }
+        }
+
+        return found;
+    }
+
+
+    VillagePlan NewPlan(Vector3 center, float level, int regionHash, float yaw, string villageName, bool outpost, bool start)
+    {
+        VillagePlan plan = new VillagePlan();
+        plan.id = regionHash;
+        plan.center = new Vector3(center.x, level, center.z);
+        plan.level = level;
+        plan.yaw = yaw;
+        plan.name = villageName;
+        plan.isOutpost = outpost;
+        plan.isStart = start;
+        plan.forceStation = outpost || start;
+        return plan;
+    }
+
+    // Wie weit weicht das natuerliche Gelaende unter den Teilen des Dorfes (Gebaeude, Strassen, Bahnsteig, Gleisbett) vom
+    // Dorfniveau ab? Je kleiner, desto weniger muss abgetragen oder aufgeschuettet werden. Das Gleisbett zaehlt staerker.
+    float LayoutTerrainCost(VillagePlan plan)
+    {
+        float worst = 0f;
+
+        foreach (VillagePart part in plan.parts)
+        {
+            if (part.type == PartSign || part.type == PartBoard)
+                continue;
+
+            float r = part.yaw * Mathf.Deg2Rad;
+            float c = Mathf.Cos(r), sn = Mathf.Sin(r);
+            // Laengsachse (size.x): (cos, -sin); Querachse (size.y): (sin, cos)  (wie in InsideParts der Wegsuche)
+            Vector2 ax = new Vector2(c, -sn) * (part.size.x * 0.5f);
+            Vector2 az = new Vector2(sn, c) * (part.size.y * 0.5f);
+
+            float partWorst = 0f;
+
+            for (int i = 0; i < 5; i++)
+            {
+                float u = i == 0 ? 0f : ((i & 1) == 1 ? 1f : -1f);
+                float v = i == 0 ? 0f : (i <= 2 ? 1f : -1f);
+                float x = part.pos.x + ax.x * u + az.x * v;
+                float z = part.pos.z + ax.y * u + az.y * v;
+                partWorst = Mathf.Max(partWorst, Mathf.Abs(world.GetNaturalHeight(x, z) - plan.level));
+            }
+
+            // Lange Teile (Gleisbett, Bahnsteig, Strassen) zusaetzlich in der Mitte der Laengsseiten pruefen.
+            for (int i = -1; i <= 1; i += 2)
+            {
+                float x = part.pos.x + ax.x * 0.5f * i;
+                float z = part.pos.z + ax.y * 0.5f * i;
+                partWorst = Mathf.Max(partWorst, Mathf.Abs(world.GetNaturalHeight(x, z) - plan.level));
+            }
+
+            if (part.type == PartRailBed || part.type == PartPlatform)
+                partWorst *= 1.4f;
+
+            worst = Mathf.Max(worst, partWorst);
+        }
+
+        // Freiraum vor den Enden des Stationsgleises: Dort muss die Strecke weiterfuehren koennen. Steigt das Gelaende
+        // dahinter steil an (Berg) oder faellt steil ab, zaehlt der Ueberschuss ueber ein Gefaelle von 10 % (+1 m).
+        if (plan.stopA != Vector3.zero || plan.stopB != Vector3.zero)
+        {
+            Vector3 along = plan.stopB - plan.stopA;
+            along.y = 0f;
+
+            if (along.sqrMagnitude > 1f)
+            {
+                along.Normalize();
+                float endA = EndBlocked(plan.stopA, -along, plan.level);
+                float endB = EndBlocked(plan.stopB, along, plan.level);
+
+                // Beide Enden sollen frei sein, das schlechtere zaehlt etwas mehr.
+                float endCost = Mathf.Max(endA, endB) * 0.6f + Mathf.Min(endA, endB) * 0.4f;
+                worst = Mathf.Max(worst, endCost);
+            }
+        }
+
+        return worst;
+    }
+
+    // Wie stark steigt oder faellt das Gelaende hinter einem Gleisende ueber ein 10-%-Gefaelle hinaus? (Meter, 0 = frei)
+    float EndBlocked(Vector3 end, Vector3 outDir, float level)
+    {
+        float worst = 0f;
+
+        for (int i = 0; i < 5; i++)
+        {
+            float d = 15f + i * 22f;
+            float h = world.GetNaturalHeight(end.x + outDir.x * d, end.z + outDir.z * d);
+            worst = Mathf.Max(worst, Mathf.Abs(h - level) - (0.1f * d + 1f));
+        }
+
+        return worst;
     }
 
     // Baut den Plan eines Dorfes oder einer Siedlung an dieser Stelle.
@@ -906,17 +1185,63 @@ public class VillageSystem : MonoBehaviour
         float range, level;
         MeasureTerrain(center.x, center.z, outpost ? outpostRadius : maxVillageRadius, out range, out level);
 
-        VillagePlan plan = new VillagePlan();
-        plan.id = regionHash;
-        plan.center = new Vector3(center.x, level, center.z);
-        plan.level = level;
-        plan.yaw = rnd.Next(0, 24) * 15f;
-        plan.name = MakeName(rnd) + (outpost ? "-Siedlung" : "");
-        plan.isOutpost = outpost;
-        plan.isStart = start;
-        plan.forceStation = outpost || start;
+        int baseYaw = rnd.Next(0, 24);
+        string villageName = MakeName(rnd) + (outpost ? "-Siedlung" : "");
 
+        // Das Stationsgleis soll in Richtung des naechsten Nachbardorfs zeigen, sonst kann die Strecke dorthin nicht
+        // sauber abbiegen (v. a. bei nahen Doerfern). Zulaessig sind alle Ausrichtungen, bei denen die Gleisachse
+        // hoechstens "stationAlignAngle" Grad von der Richtung zum Nachbarn abweicht (egal an welchem Ende).
+        List<int> yawOrder = new List<int>();
+        Vector2 toNeighbor = Vector2.zero;
+        bool align = !outpost && stationAlignAngle > 0f && stationAlignAngle < 90f &&
+                     NearestNeighborDir(center, neighborAlignDistance, out toNeighbor);
+
+        float cosLimit = Mathf.Cos(stationAlignAngle * Mathf.Deg2Rad);
+
+        for (int i = 0; i < 24; i++)
+        {
+            int idx = (baseYaw + i) % 24;
+            float yr = idx * 15f * Mathf.Deg2Rad;
+            Vector2 axis = new Vector2(Mathf.Sin(yr), Mathf.Cos(yr));   // Richtung des Stationsgleises (Dorf-Querrichtung)
+
+            if (!align || Mathf.Abs(Vector2.Dot(axis, toNeighbor)) >= cosLimit)
+                yawOrder.Add(idx);
+        }
+
+        if (yawOrder.Count == 0)
+            yawOrder.Add(baseYaw);
+
+        // Kandidaten nach Naehe zur zufaelligen Grund-Ausrichtung sortiert (stabil), die erste ist der Grundwert bzw. der naechste zulaessige.
+        yawOrder.Sort((p1, p2) =>
+        {
+            int d1 = Mathf.Min((p1 - baseYaw + 24) % 24, (baseYaw - p1 + 24) % 24);
+            int d2 = Mathf.Min((p2 - baseYaw + 24) % 24, (baseYaw - p2 + 24) % 24);
+            return d1 != d2 ? d1.CompareTo(d2) : p1.CompareTo(p2);
+        });
+
+        VillagePlan plan = NewPlan(center, level, regionHash, yawOrder[0] * 15f, villageName, outpost, start);
         LayoutVillage(plan, rnd);
+
+        // Passt das Layout zum Gelaende? Sonst andere (zulaessige) Ausrichtungen ausprobieren (wenig Erdarbeiten = natuerlicher).
+        if (maxPartDeviation > 0f && layoutYawTries > 0 && yawOrder.Count > 1)
+        {
+            float bestCost = LayoutTerrainCost(plan);
+            int tries = 0;
+
+            for (int k = 1; k < yawOrder.Count && tries < layoutYawTries && bestCost > maxPartDeviation; k++, tries++)
+            {
+                VillagePlan cand = NewPlan(center, level, regionHash, yawOrder[k] * 15f, villageName, outpost, start);
+                LayoutVillage(cand, new System.Random(regionHash ^ ((k + 1) * 7919)));
+                float c = LayoutTerrainCost(cand);
+
+                if (c < bestCost)
+                {
+                    bestCost = c;
+                    plan = cand;
+                }
+            }
+        }
+
         PickGoods(plan, rnd);
 
         // Eine Siedlung bei einer Mine stellt deren Ware her.
@@ -1041,6 +1366,10 @@ public class VillageSystem : MonoBehaviour
                 MeasureTerrain(c.x, c.z, maxVillageRadius, out range, out level);
 
                 if (range > maxHeightRange * 1.5f && attempt < 45)
+                    continue;
+
+                // Nur Taeler/Ebenen; erst in den allerletzten Versuchen wird das aufgegeben, damit immer genug Doerfer entstehen.
+                if (attempt < 55 && (!IsLowland(c.x, c.z, level) || !InValley(c.x, c.z)))
                     continue;
 
                 LimitedSite site = new LimitedSite();
@@ -1534,7 +1863,7 @@ public class VillageSystem : MonoBehaviour
             }
 
             if (place == VillagePlacement.StreetEnd)
-                endReserve = Mathf.Max(endReserve, t.footprint.y + 4f + (t.name == "Station" ? stationDepthExtra + (stationLoop ? stationLoopSpacing : 0f) : 0f));
+                endReserve = Mathf.Max(endReserve, t.footprint.y + 4f + (t.name == "Station" ? stationDepthExtra + Mathf.Max(0f, stationTrackDistance - 5.2f) + (stationLoop ? stationLoopSpacing : 0f) : 0f));
         }
 
         // 2) Hauptstrasse
@@ -1820,8 +2149,8 @@ public class VillageSystem : MonoBehaviour
         float len = StationLength();
         float platLen = Mathf.Clamp(platformLength, 8f, len - 6f);
 
-        float trackX = backX + 5.2f;
-        float platX = backX + 2.2f;
+        float trackX = backX + stationTrackDistance;
+        float platX = trackX - 3f;
 
         // Die Laengsachse dieser Teile ist die Dorf-Querrichtung (+y): Drehung = Dorfdrehung - 90 Grad.
         float alongYaw = plan.yaw - 90f;
@@ -2224,7 +2553,8 @@ public class VillageSystem : MonoBehaviour
         dc.y = 0f;
         plan.extraRadius = Mathf.Max(plan.extraRadius, dc.magnitude + mineStationFootprint.magnitude);
 
-        if (buildMineStops)
+        // Haltestelle nur, wenn die Mine weit genug vom Dorfrand liegt.
+        if (buildMineStops && dc.magnitude - plan.radius >= mineStopMinDistance)
             AddMineStop(plan, part, good, d, toVillage);
     }
 
@@ -2451,6 +2781,7 @@ public class VillageSystem : MonoBehaviour
     public static void SaveEconomy(StateBag bag)
     {
         PlayerWallet.Save(bag);
+        VillagePowerSystem.Save(bag);
 
         if (Instance != null)
             Instance.WriteEconomy(bag);
@@ -2460,6 +2791,7 @@ public class VillageSystem : MonoBehaviour
     public static void LoadEconomy(StateBag bag)
     {
         PlayerWallet.Load(bag);
+        VillagePowerSystem.Load(bag);
 
         if (Instance != null)
             Instance.ReadEconomy(bag);
@@ -2583,18 +2915,18 @@ public class VillageSystem : MonoBehaviour
             hudStyleSize = wantedSize;
         }
 
-        string text = "Geld: " + PlayerWallet.Money.ToString("0.0");
+        string text = Loc.T("hud.money", PlayerWallet.Money.ToString("0.0"));
 
         if (near != null)
         {
             VillageState st = GetState(near);
 
-            text = near.name + "   Ansehen: " + st.reputation.ToString("0") + "   " + text + "\n";
-            text += "stellt her: " + string.Join(", ", near.produces) + "\n";
-            text += "braucht: " + string.Join(", ", near.needs) + "\n";
+            text = near.name + "   " + Loc.T("hud.reputation", st.reputation.ToString("0")) + "   " + text + "\n";
+            text += Loc.T("hud.produces", GoodList(near.produces)) + "\n";
+            text += Loc.T("hud.needs", GoodList(near.needs)) + "\n";
 
             foreach (KeyValuePair<string, float> g in st.stock)
-                text += g.Key + ": " + g.Value.ToString("0") + " / " + stockCapacity.ToString("0") + "\n";
+                text += GoodName(g.Key) + ": " + g.Value.ToString("0") + " / " + stockCapacity.ToString("0") + "\n";
         }
 
         // Boxgroesse passend zum Text berechnen (statt fester 280 x 20 Pixel).
@@ -2603,6 +2935,23 @@ public class VillageSystem : MonoBehaviour
         float boxH = Mathf.Min(size.y + 4f, Screen.height - 20f);
 
         GUI.Box(new Rect(10f, Screen.height - boxH - 10f, boxW, boxH), text.TrimEnd('\n'), hudStyle);
+    }
+
+    // Ware in der gewaehlten Sprache ("good.<Name>"), sonst der Name selbst.
+    static string GoodName(string good)
+    {
+        string key = "good." + good;
+        return Loc.Has(key) ? Loc.T(key) : good;
+    }
+
+    static string GoodList(IEnumerable<string> goods)
+    {
+        List<string> names = new List<string>();
+
+        foreach (string g in goods)
+            names.Add(GoodName(g));
+
+        return string.Join(", ", names.ToArray());
     }
 
     // =====================================================================
@@ -2821,6 +3170,10 @@ public class VillageSystem : MonoBehaviour
 
         // Haelt den Boden unter dem Objekt geladen, solange es steht.
         VoxelWorld.AddAnchor(go.transform, 1);
+
+        // Stromanschluss (Anschlusskasten + Auftraege), nur an passenden Gebaeuden.
+        if (part.type >= 0)
+            HouseConnection.Attach(go, plan, part);
 
         return go;
     }

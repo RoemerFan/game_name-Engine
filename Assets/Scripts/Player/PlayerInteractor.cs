@@ -1,5 +1,12 @@
 using UnityEngine;
 
+// Optional: Bedienbare Objekte koennen eine Prioritaet angeben (Standard 0). Bei mehreren getroffenen
+// Zielen gewinnt die hoechste Prioritaet, bei Gleichstand das naeheste.
+public interface IInteractPriority
+{
+    int InteractPriority { get; }
+}
+
 // Auf den Spieler haengen. Mit dem Fadenkreuz auf einen Schalter oder eine
 // Sicherung zeigen und die Taste druecken.
 public class PlayerInteractor : MonoBehaviour
@@ -60,6 +67,7 @@ public class PlayerInteractor : MonoBehaviour
         );
 
         IInteractable found = null;
+        int foundPriority = int.MinValue;
         float foundDistance = 0f;
         float solidDistance = float.MaxValue;
 
@@ -70,9 +78,14 @@ public class PlayerInteractor : MonoBehaviour
 
             if (target != null)
             {
-                if (found == null)
+                IInteractPriority pr = target as IInteractPriority;
+                int prio = pr != null ? pr.InteractPriority : 0;
+
+                // Hoehere Prioritaet gewinnt; bei Gleichstand bleibt das naehere (Hits sind nach Abstand sortiert).
+                if (found == null || prio > foundPriority)
                 {
                     found = target;
+                    foundPriority = prio;
                     foundDistance = hit.distance;
                 }
 

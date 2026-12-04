@@ -134,8 +134,12 @@ public class Battery : MonoBehaviour, IPowerStorage, ISaveable
     public bool Installed { get; set; } = true;
 
     public bool IsOnline => Installed && SwitchOn && !thermalShutdown;
+    // Von aussen erzwungener Inselbetrieb (z. B. Taschenlampe mit eingebauter Batterie, die ohne Schalter
+    // das kleine Netz allein tragen muss).
+    public bool ForceGridForming { get; set; }
+
     public bool IsGridForming =>
-        IsOnline && islandSwitch != null && islandSwitch.IsOn;
+        IsOnline && (ForceGridForming || (islandSwitch != null && islandSwitch.IsOn));
 
     public float CapacityKWh => capacityKWh * health;
     public float NominalCapacityKWh => capacityKWh;

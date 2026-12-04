@@ -35,6 +35,9 @@ public class TrainBogie : MonoBehaviour
     [Tooltip("Hoechster Querversatz zum Fahrzeug in Metern (Sicherheitsgrenze).")]
     [SerializeField] private float maxLateral = 0.5f;
 
+    // Drehzapfen in Weltkoordinaten (fuer TrainCar > Measure Axles).
+    public Vector3 PivotPosition { get { return pivot != null ? pivot.position : transform.position; } }
+
     private TrainCar car;
     private Transform carT;
     private Vector3 restPosCar;      // Ausgangslage im Raum des Fahrzeugs
@@ -70,7 +73,7 @@ public class TrainBogie : MonoBehaviour
         TrackPos p = car.pos;
         Vector3 tp, tf;
 
-        if (!tm.Network.Move(ref p, pivotCar.z) || !tm.Network.Pose(p, out tp, out tf))
+        if (!tm.Network.Move(ref p, pivotCar.z - car.AxleCenterZ) || !tm.Network.Pose(p, out tp, out tf))
             return;
 
         float lateral = Vector3.Dot(tp - carT.position, carT.right) - pivotCar.x;

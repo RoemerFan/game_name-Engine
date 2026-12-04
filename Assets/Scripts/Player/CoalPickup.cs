@@ -32,6 +32,8 @@ public class CoalPickup : MonoBehaviour
     // Was der lokale Spieler gerade in der Hand haelt (z. B. ein Werkzeug fuer den VoxelDigger), sonst null.
     public static CollectibleCoal LocalHeldItem { get; private set; }
 
+    private static CoalPickup instance;   // der lokale Spieler (fuer HoldItem)
+
     private GameObject heldCoal;
     private CollectibleCoal heldItem;   // enthaelt die Einstellungen fuer Haltewinkel und -position
     private Rigidbody heldRigidbody;
@@ -45,8 +47,37 @@ public class CoalPickup : MonoBehaviour
     private bool waitingTake;
     private float takeTimer;
 
+    private void OnEnable() { instance = this; }
+
+    private void OnDisable() { if (instance == this) instance = null; }
+
+    // Gibt dem lokalen Spieler einen Gegenstand direkt in die Hand (z. B. herausgenommene Batterie).
+    // Klappt nur, wenn die Hand gerade leer ist. Liefert true bei Erfolg.
+    public static bool HoldItem(CollectibleCoal coal)
+    {
+        if (instance == null || coal == null || instance.heldCoal != null)
+            return false;
+
+        NetItem net = coal.GetComponent<NetItem>();
+
+        if (net != null && NetSync.IsOnline && !NetItems.BeginGrab(net))
+            return false;
+
+        instance.BeginHold(coal);
+        return instance.heldCoal == coal.gameObject;
+    }
+
     private void Update()
     {
+        // Der getragene Gegenstand wurde verbraucht (z. B. in eine Batteriehalterung gesteckt): Hand freigeben.
+        if (heldCoal == null && heldItem != null)
+        {
+            heldItem = null;
+            LocalHeldItem = null;
+            heldRigidbody = null;
+            heldColliders = null;
+        }
+
         // Nicht waehrend eines Menues (z. B. beim Tippen eines Namens).
         if (SettingsMenu.IsOpen)
             return;

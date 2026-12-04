@@ -19,4 +19,24 @@ public class CollectibleCoal : MonoBehaviour
              "Aus = Er dreht sich nur mit dem Blick nach links/rechts und bleibt sonst aufrecht " +
              "(sinnvoll fuer Leitern und lange Teile).")]
     public bool holdFollowsPitch = true;
+
+    // Benutzt dieser Gegenstand in der Hand die linke Maustaste selbst (Axt, Taschenlampe ...)?
+    // Dann graebt die blosse Hand dabei nicht (der VoxelDigger prueft das).
+    public virtual bool UsesPrimary
+    {
+        get
+        {
+            // Tragbare Batterie: Linksklick setzt sie in die anvisierte Halterung, solange man eine anvisiert.
+            if (!batteryChecked)
+            {
+                batteryChecked = true;
+                battery = GetComponent<BatteryItem>();
+            }
+
+            return battery != null && BatteryHolder.AimedHolder() != null;
+        }
+    }
+
+    private BatteryItem battery;
+    private bool batteryChecked;
 }

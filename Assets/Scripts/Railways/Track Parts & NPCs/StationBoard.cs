@@ -229,13 +229,13 @@ public class StationBoard : MonoBehaviour
     private string BuildText()
     {
         System.Text.StringBuilder sb = new System.Text.StringBuilder();
-        sb.Append("ANKUNFT  ").Append(Cut(stationName, 18)).Append("\n");
+        sb.Append(Loc.T("board.title", Cut(stationName, 18))).Append("\n");
 
         NpcLines.Upcoming(stationId, rows, entries);
 
         if (entries.Count == 0)
         {
-            sb.Append("\nKeine Zuege geplant");
+            sb.Append("\n").Append(Loc.T("board.none"));
         }
         else
         {
@@ -257,7 +257,7 @@ public class StationBoard : MonoBehaviour
         if (vs != null && st != null && st.plan != null)
         {
             VillageState state = vs.GetState(st.plan);
-            sb.Append("Fahrgaeste: ").Append(Mathf.FloorToInt(state.passengers));
+            sb.Append(Loc.T("board.passengers", Mathf.FloorToInt(state.passengers)));
         }
 
         return sb.ToString();

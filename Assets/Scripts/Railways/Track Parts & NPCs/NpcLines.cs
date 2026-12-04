@@ -331,8 +331,9 @@ public static class NpcLines
                 NpcStation from = line.stops[(j + line.Count - 1) % line.Count];
 
                 string what = line.kind == LineKind.Passenger
-                    ? "Personen"
-                    : (string.IsNullOrEmpty(line.cargo) ? "Fracht" : line.cargo);
+                    ? Loc.T("board.people")
+                    : (string.IsNullOrEmpty(line.cargo) ? Loc.T("board.freight")
+                        : (Loc.Has("good." + line.cargo) ? Loc.T("good." + line.cargo) : line.cargo));
 
                 e.text = line.name + "  " + from.name + "  " + what;
 

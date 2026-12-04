@@ -299,6 +299,10 @@ public class TrackManager : MonoBehaviour
     [Tooltip("Wie sehr die Wegsuche versucht, am Gelaende zu bleiben statt einzuschneiden oder aufzuschuetten. " +
              "Hoeher = die Strecke folgt dem Gelaende enger (oder weicht Haengen aus), 0 = Erdarbeiten sind egal.")]
     [Range(0f, 8f)] public float railTerrainFollowing = 2.5f;
+    [Tooltip("Groesster Einschnitt/Damm (Meter) NEBEN dem Gleis (6 und 12 m seitlich), den die Wegsuche noch zulaesst. " +
+             "Hoehere Haenge neben der Strecke werden gemieden (die Strecke weicht aus oder folgt dem Tal), statt sich durch den Berg zu graben. " +
+             "Groesser = die Strecke darf tiefer in Haenge einschneiden. 0 = nicht pruefen.")]
+    public float railMaxSideCut = 5f;
     [Tooltip("Hoechste Steigung der vorgebauten Strecken in Prozent (die Bauregel erlaubt 8).")]
     [Range(1f, 8f)] public float railMaxGradePercent = 6f;
     [Tooltip("Obergrenze fuer die Wegsuche (Zustaende). Mehr = findet auch verwinkelte Wege, braucht aber laenger.")]

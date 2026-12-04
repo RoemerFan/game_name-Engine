@@ -208,7 +208,15 @@ public static class GameSettings
         }
     }
 
+    // Alles zuruecksetzen (alle Reiter, die Werte speichern).
     public static void ResetAll()
+    {
+        ResetGeneral();
+        GraphicsSettings.ResetToDefault();
+    }
+
+    // Nur die Werte des Reiters "Einstellungen" (Sprache, Textgroesse, Bildrate, FPS-Anzeige, Autospeichern).
+    public static void ResetGeneral()
     {
         MaxFps = DefaultMaxFps;
         FpsMode = DefaultFpsMode;

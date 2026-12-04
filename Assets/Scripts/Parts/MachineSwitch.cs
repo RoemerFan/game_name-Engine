@@ -29,8 +29,19 @@ public interface IInteractable
 //     Teilen aus importierten Modellen.
 public class MachineSwitch : MonoBehaviour, IInteractable, ISaveable
 {
-    [SerializeField] private string label = "@switch.label";
+    [LocKey, SerializeField] private string label = "@switch.label";
     [SerializeField] private bool isOn = true;
+
+    [Header("Bedienung")]
+    [Tooltip("An: Der Spieler kann den Schalter bedienen (Standard). AUS: Er reagiert nicht auf die Bedientaste und zeigt " +
+             "keinen Hinweis - er ist dann nur noch ein Lämpchen/Anzeige. Die Stellung (Farbe, Knopf) kann trotzdem von " +
+             "aussen gesetzt werden (siehe 'Mirror Switch' oder SetOn per Skript/Ereignis).")]
+    [SerializeField] private bool interactable = true;
+    [Tooltip("Optional (z. B. fuer ein Laempchen): Dieser Schalter uebernimmt jederzeit die Stellung des hier eingetragenen Schalters " +
+             "(Kontrollleuchte).")]
+    [SerializeField] private MachineSwitch mirrorSwitch;
+    [Tooltip("An: Das Laempchen zeigt das Gegenteil des gespiegelten Schalters (z. B. Stoerungslicht, wenn die Maschine AUS ist).")]
+    [SerializeField] private bool mirrorInverted = false;
 
     [Header("A) Hebel als ein Objekt")]
     [SerializeField] private Transform lever;
@@ -110,8 +121,24 @@ public class MachineSwitch : MonoBehaviour, IInteractable, ISaveable
         get { return hinge != null ? hinge : transform; }
     }
 
+    // Von aussen umschaltbar: Bedienbarkeit (z. B. Laempchen aus einem Skript heraus).
+    public bool Interactable
+    {
+        get { return interactable; }
+        set { interactable = value; ApplyInteractable(); }
+    }
+
+    // Ohne Bedienung sollen auch die Ziel-Collider dieses Objekts nicht mehr anvisierbar sein.
+    private void ApplyInteractable()
+    {
+        foreach (Collider c in GetComponents<Collider>())
+            c.enabled = interactable;
+    }
+
     private void Awake()
     {
+        ApplyInteractable();
+
         if (pressPart != null)
             pressRest = pressPart.localPosition;
 
@@ -136,6 +163,9 @@ public class MachineSwitch : MonoBehaviour, IInteractable, ISaveable
 
     private void Update()
     {
+        if (mirrorSwitch != null && mirrorSwitch != this)
+            SetOn(mirrorSwitch.IsOn != mirrorInverted);
+
         UpdateButton();
 
         if (UseHinge)
@@ -263,6 +293,9 @@ public class MachineSwitch : MonoBehaviour, IInteractable, ISaveable
 
     public string GetPrompt()
     {
+        if (!interactable)
+            return string.IsNullOrEmpty(Info) ? "" : Info;
+
         string text = Loc.T("switch.prompt", Loc.Resolve(label),
             Loc.T(isOn ? "common.on" : "common.off"));
 
@@ -274,6 +307,9 @@ public class MachineSwitch : MonoBehaviour, IInteractable, ISaveable
 
     public void Interact()
     {
+        if (!interactable)
+            return;
+
         Toggle();
     }
 
