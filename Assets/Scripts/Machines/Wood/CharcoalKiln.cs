@@ -110,6 +110,9 @@ public class CharcoalKiln : MonoBehaviour, IInteractable, ISaveable
         main.gravityModifier = -0.02f;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
 
+        // Der Wind treibt den Rauch fort.
+        ParticleWind.Attach(smokeFx);
+
         ParticleSystem.EmissionModule em = smokeFx.emission;
         em.rateOverTime = 6f;
 

@@ -41,6 +41,13 @@ public class NpcTrain : MonoBehaviour
     [Tooltip("Mindestaufenthalt an einer Haltestelle (Sekunden Echtzeit), auch wenn die Abfahrtszeit schon da ist.")]
     [Min(1f)] public float minDwellSeconds = 8f;
 
+    [Header("Lokfuehrer")]
+    [Tooltip("An: Im Fuehrerstand sitzt ein sichtbarer Lokfuehrer (mit Namen).")]
+    public bool showDriver = true;
+
+    [Tooltip("Wo der Lokfuehrer sitzt (Meter, relativ zur Lok; +Z = vorn). Je nach Lok-Modell anpassen.")]
+    public Vector3 driverOffset = new Vector3(0.45f, 1.0f, 0.6f);
+
     [Header("Fahrplan (nur mit Linie)")]
     public NpcLine line;
 
@@ -99,8 +106,24 @@ public class NpcTrain : MonoBehaviour
             line.live = null;
     }
 
+    private NpcFigure driver;
+
+    // Setzt (einmal) den Lokfuehrer in die Lok. Der Name ergibt sich aus der Linie, damit eine Linie immer denselben Fahrer hat.
+    private void EnsureDriver()
+    {
+        if (!showDriver || driver != null)
+            return;
+
+        int seed = line != null ? NpcLines.All.IndexOf(line) * 31 + 17 : All.Count * 13 + 5;
+
+        driver = NpcFigure.Create(transform, driverOffset, 0f, NpcFigure.NameFor(seed), "npc.role.driver",
+            new Color(0.18f, 0.28f, 0.50f), new Color(0.12f, 0.12f, 0.14f), true, false);
+    }
+
     private void Start()
     {
+        EnsureDriver();
+
         if (loco != null)
             loco.npcControlled = true;
     }

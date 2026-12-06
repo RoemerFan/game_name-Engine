@@ -104,9 +104,63 @@ public class SkyController : MonoBehaviour
     [Tooltip("Windrichtung in Grad.")]
     [SerializeField] private float windAngle = 30f;
 
-    // Fuer andere Systeme (z. B. Pflanzen im Wind): Tempo und Richtung (Grad) des Windes.
-    public float WindSpeed { get { return windSpeed; } }
-    public float WindAngle { get { return windAngle; } }
+    [Header("Wind-Schwankung")]
+    [Tooltip("An: Windstaerke und -richtung schwanken im Lauf des Tages (Wolken, Pflanzen und Windmuehlen folgen dem aktuellen Wind). " +
+             "Das Muster haengt nur von der Spielzeit ab (Tage und Uhrzeit): Es wiederholt sich praktisch nie und ist fuer alle Mitspieler gleich.")]
+    [SerializeField] private bool windVaries = true;
+
+    [Tooltip("Wie stark die Windstaerke schwankt (0 = gar nicht, 1 = von Flaute bis fast doppelt so stark wie der Grundwert).")]
+    [Range(0f, 1f)]
+    [SerializeField] private float windStrengthVariation = 0.8f;
+
+    [Tooltip("Wie weit sich die Windrichtung drehen darf (Grad nach links und rechts um die Grundrichtung).")]
+    [Range(0f, 180f)]
+    [SerializeField] private float windAngleVariation = 70f;
+
+    // Aktueller Wind (Grundwert plus Schwankung). Vor dem ersten Bild gilt der Grundwert.
+    private float currentWindSpeed = -1f;
+    private float currentWindAngle;
+
+    // Fuer andere Systeme (Pflanzen, Windmuehlen ...): aktuelles Tempo (Standard 0,01 = Staerke 1) und Richtung (Grad, wohin er weht).
+    public float WindSpeed { get { return currentWindSpeed >= 0f ? currentWindSpeed : windSpeed; } }
+    public float WindAngle { get { return currentWindSpeed >= 0f ? currentWindAngle : windAngle; } }
+
+    // Wie viele Spieltage seit Spielbeginn vergangen sind (wird gespeichert und mit Mitspielern abgeglichen).
+    public int DayCount { get; set; }
+
+    // Berechnet den aktuellen Wind aus der Gesamtzeit (Tage * 24 + Uhrzeit): mehrere Wellen, deren Dauern
+    // zueinander "krumm" sind - dadurch wiederholt sich das Muster praktisch nie und jeder Tag hat anderen Wind.
+    // Die Gesamtzeit ist bei allen Spielern gleich, also auch der Wind.
+    private static float Wave(double hours, double periodHours, float phase)
+    {
+        double frac = (hours / periodHours) % 1.0;
+        return Mathf.Sin((float)(frac * Mathf.PI * 2.0) + phase);
+    }
+
+    private void UpdateWindState()
+    {
+        if (!windVaries)
+        {
+            currentWindSpeed = windSpeed;
+            currentWindAngle = windAngle;
+            return;
+        }
+
+        double t = DayCount * 24.0 + timeOfDay;
+
+        // Staerke: lange Grundlage (mehrere Tage), Wechsel im Tagesverlauf, Boeen
+        float s = 0.50f * Wave(t, 71.3, 0.7f)
+                + 0.45f * Wave(t, 29.3, 1.3f)
+                + 0.30f * Wave(t, 11.7, 0.4f)
+                + 0.20f * Wave(t, 4.9, 2.2f)
+                + 0.12f * Wave(t, 1.9, 0.9f)
+                + 0.08f * Wave(t, 0.43, 1.6f);   // Boeen
+
+        currentWindSpeed = windSpeed * Mathf.Max(0.02f, 1f + windStrengthVariation * s / 1.2f);
+
+        float a = 0.5f * Wave(t, 83.1, 0.2f) + 0.35f * Wave(t, 37.1, 1.7f) + 0.2f * Wave(t, 13.3, 2.6f) + 0.1f * Wave(t, 5.3, 0.5f);
+        currentWindAngle = windAngle + windAngleVariation * a / 1.15f;
+    }
 
     [Header("Umgebungslicht")]
     [SerializeField] private Color ambientSkyDay = new Color(0.5f, 0.62f, 0.8f);
@@ -255,15 +309,26 @@ public class SkyController : MonoBehaviour
             if (GameInput.Held(GameAction.TimeSkip, fastForwardKey))
                 speed *= fastForwardFactor;
 
-            timeOfDay = Mathf.Repeat(timeOfDay + speed * Time.deltaTime, 24f);
+            float next = timeOfDay + speed * Time.deltaTime;
+
+            // Ein neuer Tag beginnt (zaehlt auch den Wind weiter: jeder Tag hat anderes Wetter).
+            while (next >= 24f)
+            {
+                next -= 24f;
+                DayCount++;
+            }
+
+            timeOfDay = next;
         }
 
         if (!(runTime && dayLengthMinutes > 0.01f))
             HoursPerSecond = 0f;
 
-        // Wolken ziehen mit dem Wind.
-        float rad = windAngle * Mathf.Deg2Rad;
-        cloudOffset += new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)) * windSpeed * Time.deltaTime;
+        // Wolken ziehen mit dem (schwankenden) Wind.
+        UpdateWindState();
+
+        float rad = currentWindAngle * Mathf.Deg2Rad;
+        cloudOffset += new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)) * currentWindSpeed * Time.deltaTime;
 
         Apply();
     }

@@ -24,6 +24,16 @@ public class MineStation : MonoBehaviour, IInteractable
     [Tooltip("Wie weit (Meter) die Stuecke an der Rutsche gestreut werden.")]
     [SerializeField] private float dropSpread = 0.25f;
 
+    [Header("Arbeiter")]
+    [Tooltip("An: Hinter dem Pult steht ein Minenarbeiter (nur zur Arbeitszeit sichtbar).")]
+    [SerializeField] private bool spawnWorker = true;
+
+    [Tooltip("Wo der Arbeiter steht, relativ zum Pult (Meter, in der Richtung der Station; -Z = dahinter).")]
+    [SerializeField] private Vector3 workerOffset = new Vector3(0f, 0f, -0.9f);
+
+    [Tooltip("Arbeitsbeginn und -ende (Spielstunden).")]
+    [SerializeField] private Vector2 workerHours = new Vector2(6f, 19f);
+
     [Header("Anzeige")]
     [SerializeField] private bool showInfo = true;
     [SerializeField] private float infoDistance = 16f;
@@ -75,6 +85,24 @@ public class MineStation : MonoBehaviour, IInteractable
             c.transform.localPosition = new Vector3(footprint.x * 0.25f, 0.9f, footprint.y * 0.5f + 0.8f);
             chute = c.transform;
         }
+
+        if (spawnWorker)
+            SpawnWorker(pult);
+    }
+
+    // Stellt einen Minenarbeiter hinter das Pult. Name und Aussehen ergeben sich aus dem Dorf (immer gleich).
+    private void SpawnWorker(Transform pult)
+    {
+        Vector3 local = transform.InverseTransformPoint(pult.position) + workerOffset;
+        local.y = workerOffset.y;   // Fuesse auf Bodenhoehe der Station
+
+        int seed = (plan != null ? plan.id : 0) * 7919 + good.GetHashCode();
+
+        NpcFigure w = NpcFigure.Create(transform, local, 0f, NpcFigure.NameFor(seed), "npc.role.miner",
+            new Color(0.85f, 0.45f, 0.10f), new Color(0.95f, 0.80f, 0.15f), false, true);
+
+        w.workStart = workerHours.x;
+        w.workEnd = workerHours.y;
     }
 
     private void OnDestroy()

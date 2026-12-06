@@ -1,7 +1,6 @@
 using UnityEngine;
 
-// Die Spielfigur eines Mitspielers: eine einfache Kapsel mit "Nase" (zeigt
-// die Blickrichtung) und dem Namen darueber. Wird vom NetSync angelegt und
+// Die Spielfigur eines Mitspielers: eine Gelenkfigur (NpcFigure, geht beim Laufen) mit dem Namen darueber. Wird vom NetSync angelegt und
 // bewegt sich weich zu den empfangenen Positionen.
 public class RemotePlayer : MonoBehaviour
 {
@@ -35,6 +34,9 @@ public class RemotePlayer : MonoBehaviour
     [Tooltip("So nah (in Metern) wird der Name angezeigt.")]
     public float nameDistance = 40f;
 
+    private NpcFigure figure;
+    private float smoothSpeed;
+
     private Vector3 targetFeet;
     private float targetYaw;
     private bool hasTarget;
@@ -49,38 +51,10 @@ public class RemotePlayer : MonoBehaviour
 
         Color color = colors[Mathf.Abs(id) % colors.Length];
 
-        // Koerper: Kapsel (Fuesse am Ursprung der Figur).
-        GameObject body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-        body.name = "Body";
-        Destroy(body.GetComponent<Collider>());
-        body.transform.SetParent(root.transform, false);
-        body.transform.localPosition = new Vector3(0f, 0.9f, 0f);
-        body.transform.localScale = new Vector3(0.6f, 0.9f, 0.6f);
-        Tint(body, color);
-
-        // Nase: kleiner Klotz vorn auf Kopfhoehe.
-        GameObject nose = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        nose.name = "Nose";
-        Destroy(nose.GetComponent<Collider>());
-        nose.transform.SetParent(root.transform, false);
-        nose.transform.localPosition = new Vector3(0f, 1.5f, 0.3f);
-        nose.transform.localScale = new Vector3(0.18f, 0.18f, 0.3f);
-        Tint(nose, Color.Lerp(color, Color.white, 0.5f));
+        // Gelenkfigur (siehe NpcFigure; eigenes Prefab: Assets/Resources/Npc/player.prefab). Fuesse am Ursprung.
+        player.figure = NpcFigure.CreateAvatar(root.transform, color, Color.Lerp(color, Color.white, 0.5f), false);
 
         return player;
-    }
-
-    private static void Tint(GameObject go, Color color)
-    {
-        Renderer renderer = go.GetComponent<Renderer>();
-        Shader shader = Shader.Find("Standard");
-
-        if (renderer == null || shader == null)
-            return;
-
-        Material material = new Material(shader);
-        material.color = color;
-        renderer.sharedMaterial = material;
     }
 
     // Neue Position vom Netzwerk.
@@ -105,7 +79,21 @@ public class RemotePlayer : MonoBehaviour
 
         float t = 1f - Mathf.Exp(-12f * Time.deltaTime);
 
+        Vector3 before = transform.position;
         transform.position = Vector3.Lerp(transform.position, targetFeet, t);
+
+        // Gehbewegung aus der tatsaechlichen Geschwindigkeit ableiten (waagerecht).
+        if (figure != null && Time.deltaTime > 0f)
+        {
+            Vector3 d = transform.position - before;
+            d.y = 0f;
+            float speed = d.magnitude / Time.deltaTime;
+            smoothSpeed = Mathf.Lerp(smoothSpeed, speed, 1f - Mathf.Exp(-10f * Time.deltaTime));
+
+            figure.walking = smoothSpeed > 0.5f;
+            figure.stepSpeed = 7f * Mathf.Clamp(smoothSpeed / 5f, 0.6f, 1.6f);
+        }
+
         transform.rotation = Quaternion.Slerp(
             transform.rotation, Quaternion.Euler(0f, targetYaw, 0f), t);
     }

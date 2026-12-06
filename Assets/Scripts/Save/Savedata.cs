@@ -166,6 +166,7 @@ public class SaveFileData
     public string world;
 
     public float timeOfDay;
+    public int day;              // Spieltage seit Spielbeginn (fuer das Wetter)
     public Vector2 cloudOffset;
 
     public Vector3 playerPosition;

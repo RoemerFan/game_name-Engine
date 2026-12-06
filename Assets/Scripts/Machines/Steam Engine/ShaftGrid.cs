@@ -280,8 +280,28 @@ public class ShaftGrid : MonoBehaviour
         dirty = true;
     }
 
+    // An: ALLE Wellen-Ports im Netz nehmen eine Welle aus jedem Winkel an (Kugelgelenk, die Leitung zeigt ein Kreuzgelenk).
+    // Aus: Die Welle muss innerhalb von 45 Grad vor jedem Anschluss liegen (siehe Port.MaxShaftJointAngle).
+    public static bool AllPortsAnyAngle = true;
+
     // Wellen-Ports eines Geraets: vom Geraet selbst angegeben, sonst alle Wellen-Ports unter seiner Komponente.
     private static Port[] PortsOf(Device d)
+    {
+        Port[] result = PortsOfRaw(d);
+
+        if (AllPortsAnyAngle)
+        {
+            foreach (Port p in result)
+            {
+                if (p != null)
+                    p.ShaftAnyAngle = true;
+            }
+        }
+
+        return result;
+    }
+
+    private static Port[] PortsOfRaw(Device d)
     {
         IShaftPorts own = d.device as IShaftPorts;
 

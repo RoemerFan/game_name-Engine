@@ -18,9 +18,11 @@ using UnityEngine;
 //     Inhalt gleichmaessig auf alle angesteckten Ports, die etwas aufnehmen koennen.
 //   - Strom: Das Bauteil ist eine reine Verteilerdose und leitet nur weiter
 //     (wie PowerJunction).
+//   - Welle: Das Bauteil ist ein starres Wellen-Gelenk / T-Stueck: Alle Ports drehen mit gleicher Drehzahl
+//     (Kugelgelenk, jeder Winkel). So braucht man kein eigenes Bauteil fuer Wellen.
 //   - Kette: Haengen mehrere Universal-Verteiler hintereinander, gibt der Stoff
 //     von der Quelle an alle weiter.
-public class UniversalJunction : MonoBehaviour, IPortOwner, ISaveable
+public class UniversalJunction : MonoBehaviour, IPortOwner, ISaveable, IShaftDevice, IShaftPorts, IAdaptiveDevice
 {
     [Header("Fluessigkeiten / Gase")]
     [Tooltip("Wie viel das Bauteil kurzzeitig zwischenspeichern kann.")]
@@ -47,6 +49,8 @@ public class UniversalJunction : MonoBehaviour, IPortOwner, ISaveable
     // Welcher Stoff zuletzt verarbeitet wurde (fuer das Erkennen von Wechseln).
     private PortMedium lastMedium = PortMedium.Any;
     private bool registeredInGrid;
+    private bool registeredInShaftGrid;
+    private float shaftRpm;
 
     // Der Stoff dieses Bauteils: der Stoff, der an einer Seite angesteckt ist.
     // "Any" = noch nichts angesteckt.
@@ -57,7 +61,7 @@ public class UniversalJunction : MonoBehaviour, IPortOwner, ISaveable
             if (cachedVersion != Port.ConnectionVersion)
             {
                 cachedVersion = Port.ConnectionVersion;
-                cachedMedium = FindMedium(new HashSet<UniversalJunction>());
+                cachedMedium = ResolveMedium(new HashSet<IAdaptiveDevice>());
             }
 
             return cachedMedium;
@@ -82,38 +86,11 @@ public class UniversalJunction : MonoBehaviour, IPortOwner, ISaveable
         allowance = new float[ports.Length];
     }
 
-    // Sucht den Stoff: Erst direkt angesteckte feste Ports, danach
-    // (ueber andere Universal-Verteiler hinweg) deren Stoff.
-    // "seen" verhindert Endlosschleifen bei Ringen.
-    private PortMedium FindMedium(HashSet<UniversalJunction> seen)
+    // Sucht den Stoff (siehe Port.ResolveFrom).
+    public PortMedium ResolveMedium(HashSet<IAdaptiveDevice> seen)
     {
-        if (!seen.Add(this))
-            return PortMedium.Any;
-
         EnsurePorts();
-
-        foreach (Port p in ports)
-        {
-            Port other = p.Connected;
-
-            if (other != null && other.RawMedium != PortMedium.Any)
-                return other.RawMedium;
-        }
-
-        foreach (Port p in ports)
-        {
-            Port other = p.Connected;
-
-            if (other == null || other.Junction == null)
-                continue;
-
-            PortMedium m = other.Junction.FindMedium(seen);
-
-            if (m != PortMedium.Any)
-                return m;
-        }
-
-        return PortMedium.Any;
+        return Port.ResolveFrom(ports, this, seen);
     }
 
     private static bool IsFluid(PortMedium m)
@@ -134,6 +111,44 @@ public class UniversalJunction : MonoBehaviour, IPortOwner, ISaveable
     private void OnDisable()
     {
         SetGridRegistered(false);
+        SetShaftRegistered(false);
+    }
+
+    // ---------- Wellen-Modus (IShaftDevice) ----------
+    // Als Welle ist das Bauteil ein masseloses Gelenk: kein eigenes Moment, nur eine kleine Traegheit.
+
+    public float ShaftTorque(float rpm) { return 0f; }
+
+    public float ShaftInertia { get { return 0.1f; } }
+
+    public float ShaftRpm
+    {
+        get { return shaftRpm; }
+        set { shaftRpm = Mathf.Max(0f, value); }
+    }
+
+    public void ShaftTick(float rpm, float dt) { shaftRpm = rpm; }
+
+    public Port[] ShaftPorts
+    {
+        get
+        {
+            EnsurePorts();
+            return ports;
+        }
+    }
+
+    private void SetShaftRegistered(bool on)
+    {
+        if (on == registeredInShaftGrid)
+            return;
+
+        registeredInShaftGrid = on;
+
+        if (on)
+            ShaftGrid.Register(this);
+        else
+            ShaftGrid.Unregister(this);
     }
 
     private void Update()
@@ -149,6 +164,9 @@ public class UniversalJunction : MonoBehaviour, IPortOwner, ISaveable
 
         // Nur bei Strom gehoert das Bauteil zum Stromnetz.
         SetGridRegistered(m == PortMedium.Power);
+
+        // Bei Welle gehoert es zum Wellennetz.
+        SetShaftRegistered(m == PortMedium.Shaft);
     }
 
     private void SetGridRegistered(bool on)
@@ -277,6 +295,7 @@ public class UniversalJunction : MonoBehaviour, IPortOwner, ISaveable
             case PortMedium.Steam: return Loc.T("medium.steam");
             case PortMedium.Soot: return Loc.T("medium.soot");
             case PortMedium.Power: return Loc.T("medium.power");
+            case PortMedium.Shaft: return Loc.T("medium.shaft");
             default: return Loc.T("medium.any");
         }
     }
@@ -307,6 +326,8 @@ public class UniversalJunction : MonoBehaviour, IPortOwner, ISaveable
 
         if (m == PortMedium.Any)
             text = Loc.T("junction.info.empty", Loc.T("junction.label"));
+        else if (m == PortMedium.Shaft)
+            text = Loc.T("junction.info.shaft", Loc.T("junction.label"), MediumName(m), shaftRpm.ToString("F0"));
         else if (IsFluid(m))
             text = Loc.T("junction.info.fluid", Loc.T("junction.label"), MediumName(m),
                 buffer.ToString("F1"), bufferCapacity.ToString("F0"));

@@ -111,6 +111,9 @@ public class TrainSmoke : MonoBehaviour
             builtOwn = true;
         }
 
+        // Der Wind treibt den Rauch fort.
+        ParticleWind.Attach(ps);
+
         // Anfangs nichts ausstossen, die Rate setzt Update.
         ParticleSystem.EmissionModule em = ps.emission;
         em.rateOverTime = 0f;

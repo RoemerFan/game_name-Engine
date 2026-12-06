@@ -676,6 +676,26 @@ public class PipeBuilder : MonoBehaviour
         if (hoveredPort != null)
         {
             text += "\n" + Describe(hoveredPort);
+
+            // Welle passt nicht? Dann sagen wir warum (Winkel der Anschluesse).
+            if (firstPort != null && hoveredPort != firstPort
+                && (firstPort.Medium == PortMedium.Shaft || hoveredPort.Medium == PortMedium.Shaft)
+                && !firstPort.IsConnected && !hoveredPort.IsConnected && !firstPort.CanConnect(hoveredPort))
+            {
+                float a, b;
+                firstPort.ShaftAngles(hoveredPort, out a, out b);
+
+                bool badA = a > Port.MaxShaftJointAngle;
+                bool badB = b > Port.MaxShaftJointAngle;
+
+                if (badA || badB)
+                {
+                    text += "\n" + Loc.T("pipe.shaft.angle",
+                        a < 0f ? Loc.T("pipe.shaft.free") : a.ToString("F0"),
+                        b < 0f ? Loc.T("pipe.shaft.free") : b.ToString("F0"),
+                        Port.MaxShaftJointAngle.ToString("F0"));
+                }
+            }
         }
         else if (hoveredPipe != null)
         {

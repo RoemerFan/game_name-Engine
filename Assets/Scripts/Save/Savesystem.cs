@@ -402,6 +402,7 @@ public class SaveSystem : MonoBehaviour
         if (sky != null)
         {
             data.timeOfDay = sky.TimeOfDay;
+            data.day = sky.DayCount;
             data.cloudOffset = sky.CloudOffset;
         }
 
@@ -818,6 +819,7 @@ public class SaveSystem : MonoBehaviour
         if (sky != null)
         {
             sky.TimeOfDay = data.timeOfDay;
+            sky.DayCount = data.day;
             sky.CloudOffset = data.cloudOffset;
         }
 

@@ -274,6 +274,7 @@ public class VoxelWorld : MonoBehaviour
     const byte OpRamp = 5;       // Rampe in die Grube: c = Mitte (x, z), c.y = Abstand vom Rampenanfang zur Mitte, half = (Reichweite von der Mitte, halbe Breite), yaw = Richtung, p0 = Hoehe am Anfang, p1 = Boeschung, p2 = Steigung
     const byte OpPit = 4;        // Tagebau-Grube:  c, half, yaw (Ellipse), p0 = Abbauhoehe (lokales Y), p1 = Boeschungsbreite
     const byte OpBackfill = 3;   // Boeschung:       c, half, yaw, p0 = Niveau, p1 = Reichweite, p2 = Steigung
+    const byte OpPaint = 7;      // Oberflaeche bemalen (nur Generator): c = Mitte (c.y = Oberflaechenhoehe), half = Halbmasse, yaw, p0 = Material (BlockType), p1 = weicher Rand, p2 = Tiefe
     const byte OpPath = 6;       // Pfad-Stueck (nur Generator, wird nicht gespeichert): c = Mitte, half = (halbe Laenge, halbe Breite), yaw (lokale X-Achse = Pfadrichtung), p0 = Rillentiefe, p1 = weicher Rand
 
     struct Op
@@ -2217,6 +2218,107 @@ public class VoxelWorld : MonoBehaviour
         AddGeneratorOp(op);
     }
 
+    // Bemalt die Oberflaeche eines Rechtecks mit einem Material (z. B. Erde fuer Strassen, Stein/Schotter fuer Plaetze),
+    // OHNE die Form des Gelaendes zu aendern. Nur Gras und Erde werden ueberschrieben (Stein, Kohle, Erz bleiben).
+    // Weil Pflanzen nur auf Gras wachsen, verschwinden dort automatisch Gras, Buesche und Baeume.
+    // Gehoert zur Weltgenerierung (nicht gespeichert). WICHTIG: erst nach dem Einebnen anmelden (gleiche Reihenfolge beim Laden).
+    //   centerWorld.y = Hoehe der Oberflaeche (z. B. Dorfniveau), half = halbe Laenge/Breite, soft = weicher, unregelmaessiger Rand (Meter),
+    //   depth = so tief (Meter) unter der Oberflaeche wird das Material gesetzt.
+    public void AddGeneratorPaint(Vector3 centerWorld, Vector2 halfExtents, float yaw, BlockType material, float soft, float depth)
+    {
+        Op op = new Op();
+        op.type = OpPaint;
+        op.c = centerWorld - transform.position;
+        op.c.y -= FlattenSink;
+        op.half = halfExtents;
+        op.yaw = yaw;
+        op.p0 = (float)(int)material;
+        op.p1 = Mathf.Max(0.05f, soft);
+        op.p2 = Mathf.Max(cellSize, depth);
+
+        AddGeneratorOp(op);
+    }
+
+    // Zahl zwischen 0 und 1, die nur von der Position abhaengt (fuer unregelmaessige Raender).
+    static float Hash01(int x, int z)
+    {
+        float v = Mathf.Sin(x * 12.9898f + z * 78.233f) * 43758.5453f;
+        return v - Mathf.Floor(v);
+    }
+
+    // Bemalt die Oberflaeche (siehe AddGeneratorPaint).
+    void ApplyPaint(Op op, Column only, ref PointBox box,
+                    int x0, int x1, int z0, int z1, ref bool complete)
+    {
+        Quaternion inverse = Quaternion.Euler(0f, -op.yaw, 0f);
+
+        Vector3 c = op.c;
+        Vector2 half = op.half;
+        float soft = op.p1;
+        float depth = op.p2;
+        byte material = (byte)(int)op.p0;
+
+        // Nur nahe der angegebenen Oberflaechenhoehe suchen (die Flaeche ist ja eingeebnet).
+        int topY = Mathf.Min(PY - 1, Mathf.CeilToInt((c.y + 3f) / cellSize));
+        int botY = Mathf.Max(2, Mathf.FloorToInt((c.y - 3f) / cellSize));
+
+        for (int z = z0; z <= z1; z++)
+        {
+            for (int x = x0; x <= x1; x++)
+            {
+                Column col = OpColumn(x, z, only, ref complete);
+
+                if (col == null)
+                    continue;
+
+                Vector3 off = inverse * new Vector3(x * cellSize - c.x, 0f, z * cellSize - c.z);
+
+                float ex = Mathf.Max(Mathf.Abs(off.x) - half.x, 0f);
+                float ez = Mathf.Max(Mathf.Abs(off.z) - half.y, 0f);
+                float dist = Mathf.Sqrt(ex * ex + ez * ez);
+
+                // 1 innerhalb, am Rand abfallend; mit Zufall verschoben ergibt das einen unregelmaessigen Rand.
+                float t = 1f - Mathf.SmoothStep(0f, 1f, dist / soft);
+
+                if (t < 0.55f + (Hash01(x, z) - 0.5f) * 0.5f)
+                    continue;
+
+                int b = ((z & Mask) * PY) * ChunkCells + (x & Mask);
+
+                // Oberste feste Stelle dieser Spalte
+                int surf = -1;
+
+                for (int y = topY; y >= botY; y--)
+                {
+                    if (col.d[b + y * ChunkCells] > 0f)
+                    {
+                        surf = y;
+                        break;
+                    }
+                }
+
+                if (surf < 0)
+                    continue;
+
+                // Von der Oberflaeche nach unten das Material setzen (nur Gras und Erde).
+                for (int y = surf; y >= botY && (surf - y) * cellSize < depth; y--)
+                {
+                    int index = b + y * ChunkCells;
+                    byte current = col.m[index];
+
+                    if (col.d[index] <= 0f)
+                        break;
+
+                    if ((current == (byte)BlockType.Grass || current == (byte)BlockType.Dirt) && current != material)
+                    {
+                        col.m[index] = material;
+                        box.Add(x, y, z);
+                    }
+                }
+            }
+        }
+    }
+
     void AddGeneratorOp(Op op)
     {
         genOps.Add(op);
@@ -2427,6 +2529,10 @@ public class VoxelWorld : MonoBehaviour
 
             case OpPath:
                 ApplyPath(op, only, ref box, x0, x1, z0, z1, ref complete);
+                break;
+
+            case OpPaint:
+                ApplyPaint(op, only, ref box, x0, x1, z0, z1, ref complete);
                 break;
         }
 

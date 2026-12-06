@@ -1665,6 +1665,7 @@ public class NetSync : MonoBehaviour
     public class SnapshotData
     {
         public float timeOfDay;
+        public int day;
         public List<int> ids = new List<int>();
         public List<StateList> states = new List<StateList>();
     }
@@ -1676,7 +1677,10 @@ public class NetSync : MonoBehaviour
         SkyController sky = SkyController.Instance;
 
         if (sky != null)
+        {
             snap.timeOfDay = sky.TimeOfDay;
+            snap.day = sky.DayCount;
+        }
 
         foreach (KeyValuePair<int, PlacedMachine> pair in machines)
         {
@@ -1731,7 +1735,10 @@ public class NetSync : MonoBehaviour
         SkyController sky = SkyController.Instance;
 
         if (sky != null)
+        {
+            sky.DayCount = snap.day;
             sky.TimeOfDay = snap.timeOfDay;
+        }
     }
 
     // ---------- Spieler-Figuren ----------

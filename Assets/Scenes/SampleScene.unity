@@ -877,6 +877,22 @@ MonoBehaviour:
   maxAboveSurroundings: 1
   lowerMargin: 3
   maxLowerFraction: 0.2
+  extraBuildings: 1
+  paintGround: 1
+  streetPlates: 0
+  streetMaterial: 3
+  plazaMaterial: 3
+  yardMaterial: 2
+  decorEnabled: 1
+  decorDensity: 0.8
+  lampLights: 1
+  lampLightRange: 13
+  lampLightIntensity: 1.6
+  lampLightColor: {r: 1, g: 0.82, b: 0.5, a: 1}
+  lampLightDistance: 70
+  residentsEnabled: 1
+  maxResidentsPerVillage: 12
+  residentWalkSpeed: 1.3
   mode: 1
   startInVillage: 1
   limitedVillageCount: 8
@@ -890,8 +906,8 @@ MonoBehaviour:
   outpostMinBuildings: 3
   outpostMaxBuildings: 6
   outpostRadius: 55
-  minBuildings: 8
-  maxBuildings: 8
+  minBuildings: 20
+  maxBuildings: 20
   streetWidth: 5
   maxBranches: 3
   maxVillageRadius: 90
@@ -1658,6 +1674,9 @@ MonoBehaviour:
   cloudScale: 0.61
   windSpeed: 0.01
   windAngle: 30
+  windVaries: 1
+  windStrengthVariation: 0.8
+  windAngleVariation: 70
   ambientSkyDay: {r: 0.5, g: 0.62, b: 0.8, a: 1}
   ambientEquatorDay: {r: 0.5, g: 0.52, b: 0.55, a: 1}
   ambientGroundDay: {r: 0.3, g: 0.28, b: 0.25, a: 1}

@@ -249,6 +249,13 @@ public class BoilerVisuals : MonoBehaviour
 
         flameFx = Build(flames);
         smokeFx = Build(chimneySmoke);
+
+        // Der Wind treibt den Schornsteinrauch fort.
+        if (chimneySmoke != null)
+        {
+            foreach (ParticleSystem smokeSystem in chimneySmoke)
+                ParticleWind.Attach(smokeSystem);
+        }
         steamFx = Build(steam);
         ventFx = Build(ventSteam);
 

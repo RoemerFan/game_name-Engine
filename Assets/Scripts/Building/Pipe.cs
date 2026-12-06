@@ -116,7 +116,8 @@ public class Pipe : MonoBehaviour
 
         // 1) Verlauf der Mittellinie berechnen.
         // Wellen sind immer gerade (Kardangelenke an den Enden), alles andere wird weich gebogen.
-        bool shaft = a.RawMedium == PortMedium.Shaft;
+        // Medium (nicht RawMedium): Auch ein Universal-Verteiler, an dem eine Welle haengt, fuehrt eine Welle.
+        bool shaft = a.Medium == PortMedium.Shaft || b.Medium == PortMedium.Shaft;
 
         List<Vector3> path = shaft
             ? BuildShaftPath(a, b, radius)

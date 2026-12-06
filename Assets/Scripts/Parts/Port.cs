@@ -1,4 +1,16 @@
+using System.Collections.Generic;
 using UnityEngine;
+
+// Ein Bauteil mit universellen Ports (Any), das seinen Stoff vom Angesteckten uebernimmt
+// (UniversalJunction, InlineDevice).
+public interface IAdaptiveDevice
+{
+    // Der aktuelle Stoff (Any = noch nichts angesteckt).
+    PortMedium CurrentMedium { get; }
+
+    // Sucht den Stoff ueber die Ports und ueber weitere angesteckte Bauteile hinweg ("seen" gegen Endlosschleifen).
+    PortMedium ResolveMedium(HashSet<IAdaptiveDevice> seen);
+}
 
 public enum PortMedium
 {
@@ -93,18 +105,53 @@ public class Port : MonoBehaviour
 
     private IPortOwner owner;
     private UniversalJunction junction;
+    private IAdaptiveDevice adaptive;
 
     // Der Stoff dieses Ports. Bei universellen Ports (Any) ist es der Stoff, der am
     // Bauteil angesteckt ist, oder "Any", solange noch nichts angesteckt wurde.
     public PortMedium Medium =>
         medium != PortMedium.Any
             ? medium
-            : (junction != null ? junction.CurrentMedium : PortMedium.Any);
+            : (adaptive != null ? adaptive.CurrentMedium : PortMedium.Any);
 
     // Der im Inspector eingestellte Stoff (bei universellen Ports immer "Any").
     public PortMedium RawMedium => medium;
     public bool IsAdaptive => medium == PortMedium.Any;
     public UniversalJunction Junction => junction;
+
+    // Das Bauteil, dessen Stoff dieser universelle Port annimmt (Verteiler oder Inline Device), sonst null.
+    public IAdaptiveDevice Adaptive => adaptive;
+
+    // Gemeinsame Stoffsuche fuer Bauteile mit universellen Ports: erst direkt angesteckte feste Ports,
+    // dann (ueber andere universelle Bauteile hinweg) deren Stoff.
+    public static PortMedium ResolveFrom(IEnumerable<Port> ports, IAdaptiveDevice self, HashSet<IAdaptiveDevice> seen)
+    {
+        if (!seen.Add(self))
+            return PortMedium.Any;
+
+        foreach (Port p in ports)
+        {
+            Port other = p.Connected;
+
+            if (other != null && other.RawMedium != PortMedium.Any)
+                return other.RawMedium;
+        }
+
+        foreach (Port p in ports)
+        {
+            Port other = p.Connected;
+
+            if (other == null || other.adaptive == null)
+                continue;
+
+            PortMedium m = other.adaptive.ResolveMedium(seen);
+
+            if (m != PortMedium.Any)
+                return m;
+        }
+
+        return PortMedium.Any;
+    }
     // Strom-Ports sind immer beidseitig; bei Wasser/Dampf/Russ gilt der Inspector-Wert.
     public PortDirection Direction =>
         (medium == PortMedium.Power || medium == PortMedium.Any || medium == PortMedium.Shaft)
@@ -189,7 +236,10 @@ public class Port : MonoBehaviour
         owner = GetComponentInParent<IPortOwner>();
 
         if (medium == PortMedium.Any)
+        {
             junction = GetComponentInParent<UniversalJunction>();
+            adaptive = GetComponentInParent<IAdaptiveDevice>();
+        }
 
         // Strom-Ports (und universelle Ports, die Strom werden koennen)
         // bekommen eine sichtbare Steckdose / einen Stecker.
@@ -281,6 +331,12 @@ public class Port : MonoBehaviour
     // Groesster Winkel (Grad) zwischen Port-Achse und Wellenrichtung (Kardangelenk).
     public const float MaxShaftJointAngle = 45f;
 
+    // Wellen-Port mit Kugelgelenk: nimmt eine Welle aus jeder Richtung an (kein Winkelzwang auf dieser Seite).
+    // Die Gegenseite prueft weiter ihren eigenen Winkel. Wird z. B. von der Dorf-Windmuehle genutzt.
+    [SerializeField] private bool shaftAnyAngle = false;
+
+    public bool ShaftAnyAngle { get { return shaftAnyAngle; } set { shaftAnyAngle = value; } }
+
     private bool ShaftAngleOk(Port other)
     {
         Vector3 line = other.transform.position - transform.position;
@@ -288,8 +344,19 @@ public class Port : MonoBehaviour
         if (line.sqrMagnitude < 0.0001f)
             return true;
 
-        return Vector3.Angle(transform.forward, line) <= MaxShaftJointAngle
-            && Vector3.Angle(other.transform.forward, -line) <= MaxShaftJointAngle;
+        bool mineOk = shaftAnyAngle || IsAdaptive || Vector3.Angle(transform.forward, line) <= MaxShaftJointAngle;
+        bool theirsOk = other.shaftAnyAngle || other.IsAdaptive || Vector3.Angle(other.transform.forward, -line) <= MaxShaftJointAngle;
+        return mineOk && theirsOk;
+    }
+
+    // Fuer die Anzeige: Winkel (Grad) zwischen der Port-Achse und der Wellenlinie zur Gegenseite.
+    // Ports mit Kugelgelenk (Shaft Any Angle) melden -1 ("frei").
+    public void ShaftAngles(Port other, out float mine, out float theirs)
+    {
+        Vector3 line = other.transform.position - transform.position;
+
+        mine = (shaftAnyAngle || IsAdaptive) ? -1f : Vector3.Angle(transform.forward, line);
+        theirs = (other.shaftAnyAngle || other.IsAdaptive) ? -1f : Vector3.Angle(other.transform.forward, -line);
     }
 
     public bool CanConnect(Port other)
@@ -321,7 +388,10 @@ public class Port : MonoBehaviour
             return false;
 
         // Eine wellenfuehrende Verbindung geht nur zwischen zwei festen Wellen-Ports.
-        if (result == PortMedium.Shaft && (mine == PortMedium.Any || theirs == PortMedium.Any))
+        // Ausnahme: Ein Universal-Port eines Verteilers (UniversalJunction) darf eine Welle aufnehmen,
+        // dann wird der ganze Verteiler zum Wellen-Gelenk.
+        if (result == PortMedium.Shaft
+            && ((mine == PortMedium.Any && adaptive == null) || (theirs == PortMedium.Any && other.adaptive == null)))
             return false;
 
         // Wellen laufen gerade von Gelenk zu Gelenk: Zu steile Winkel zur Port-Achse gehen nicht.

@@ -197,6 +197,53 @@ public class VillageSystem : MonoBehaviour
     [Tooltip("Hoechster Anteil (0-1) tieferer Messpunkte in der Umgebung. Auf einem Plateau liegt fast alles tiefer; im Tal fast nichts. Kleiner = strenger.")]
     [Range(0f, 1f)] public float maxLowerFraction = 0.2f;
 
+    [Header("Zusaetzliche Gebaeude")]
+    [Tooltip("An: Baeckerei, Gasthaus, Schmiede, Kapelle, Postamt, Feuerwehrhaus, Saegewerk und Windmuehle werden (falls sie in der Liste " +
+             "oben fehlen) automatisch ergaenzt. Eigene Prefabs/Werte: einfach Eintraege mit diesen Namen in die Liste setzen.")]
+    public bool extraBuildings = true;
+
+    [Header("Boden (Strassen, Hoefe, Plaetze)")]
+    [Tooltip("An: Strassen, Hoefe und Plaetze werden direkt in den Gelaendeboden gemalt (Erde/Schotter) - dort waechst dann kein Gras.")]
+    public bool paintGround = true;
+    [Tooltip("An: Zusaetzlich liegen die alten Strassenplatten auf den Strassen (normalerweise aus).")]
+    public bool streetPlates = false;
+    [Tooltip("Material der Strassen (Stein = heller Schotter, hebt sich von der Erde der Hoefe ab). Gespeicherte Szenen behalten ihren alten Wert: dann hier umstellen.")]
+    public BlockType streetMaterial = BlockType.Stone;
+    [Tooltip("Material der Plaetze (Dorfplatz, Bahnhofsvorplatz, Vorplaetze).")]
+    public BlockType plazaMaterial = BlockType.Stone;
+    [Tooltip("Material um die Haeuser herum (festgetretener Boden).")]
+    public BlockType yardMaterial = BlockType.Dirt;
+
+    [Header("Dekoration")]
+    [Tooltip("An: Laternen, Zaeune, Holzstapel, Heuballen, Kisten und Baenke in den Doerfern (Platzhalter).")]
+    public bool decorEnabled = true;
+    [Range(0f, 1f)]
+    [Tooltip("Wie viel Dekoration (0 = wenig, 1 = viel).")]
+    public float decorDensity = 0.8f;
+
+    [Tooltip("An: Die Strassenlaternen werfen nachts echtes Licht (Punktlichter). Aus = sie glimmen nur.")]
+    public bool lampLights = true;
+
+    [Tooltip("Reichweite des Laternenlichts in Metern.")]
+    [Min(2f)] public float lampLightRange = 13f;
+
+    [Tooltip("Helligkeit des Laternenlichts.")]
+    [Min(0f)] public float lampLightIntensity = 1.6f;
+
+    [Tooltip("Farbe des Laternenlichts.")]
+    public Color lampLightColor = new Color(1f, 0.82f, 0.5f);
+
+    [Tooltip("Nur Laternen in dieser Naehe (Meter) zur Kamera leuchten wirklich (spart Leistung). Weiter weg glimmen sie nur.")]
+    [Min(10f)] public float lampLightDistance = 70f;
+
+    [Header("Bewohner")]
+    [Tooltip("An: In den Doerfern leben Figuren mit Tagesablauf (aufstehen, arbeiten, Feierabend am Dorfplatz, schlafen).")]
+    public bool residentsEnabled = true;
+    [Tooltip("So viele Bewohner hat ein Dorf hoechstens (Haeuser bekommen 1-2 Bewohner).")]
+    [Min(0)] public int maxResidentsPerVillage = 12;
+    [Tooltip("Gehgeschwindigkeit der Bewohner in Metern pro Sekunde (Echtzeit).")]
+    [Min(0.3f)] public float residentWalkSpeed = 1.3f;
+
     [Header("Dorf-Modus")]
     [Tooltip("Infinite: theoretisch unendlich viele Doerfer. Limited: nur wenige Doerfer in einem Umkreis um das Startdorf.")]
     public VillageMode mode = VillageMode.Infinite;
@@ -432,6 +479,52 @@ public class VillageSystem : MonoBehaviour
     {
         Instance = this;
         EnsureStationType();
+
+        if (extraBuildings)
+            EnsureExtraTypes();
+    }
+
+    // Haengt fehlende Zusatz-Gebaeude an die Liste an (hinten, damit sich die Nummern der bisherigen Typen nicht aendern).
+    void EnsureExtraTypes()
+    {
+        AddExtra("Bakery",     new Vector2(7f, 6f),   0.8f, 1, 7,  3.8f, new Color(0.86f, 0.72f, 0.55f), VillagePlacement.Street, 1f);
+        AddExtra("Smithy",     new Vector2(8f, 7f),   0.7f, 1, 8,  3.6f, new Color(0.40f, 0.36f, 0.34f), VillagePlacement.Street, 1f);
+        AddExtra("PostOffice", new Vector2(7f, 5.5f), 0.6f, 1, 9,  3.5f, new Color(0.88f, 0.78f, 0.35f), VillagePlacement.Street, 1f);
+        AddExtra("Sawmill",    new Vector2(14f, 9f),  0.5f, 1, 9,  4.0f, new Color(0.55f, 0.42f, 0.28f), VillagePlacement.Street, 1f);
+        AddExtra("Windmill",   new Vector2(7f, 7f),   0.4f, 1, 9,  9.0f, new Color(0.85f, 0.82f, 0.75f), VillagePlacement.Street, 1f);
+        AddExtra("FireStation",new Vector2(9f, 8f),   0.5f, 1, 11, 4.5f, new Color(0.72f, 0.22f, 0.18f), VillagePlacement.Street, 1f);
+        AddExtra("Chapel",     new Vector2(8f, 12f),  0.5f, 1, 12, 6.0f, new Color(0.86f, 0.84f, 0.78f), VillagePlacement.Street, 1f);
+
+        // Das Gasthaus steht in der Dorfmitte (wie Rathaus und Brunnen), nur in groesseren Doerfern.
+        AddExtra("Inn",        new Vector2(11f, 8f),  0f,   1, 11, 5.5f, new Color(0.70f, 0.52f, 0.38f), VillagePlacement.Center, 0.75f);
+    }
+
+    void AddExtra(string typeName, Vector2 footprint, float weight, int max, int minBuildings, float height, Color color,
+                  VillagePlacement placement, float chance)
+    {
+        foreach (VillageBuildingType t in buildingTypes)
+        {
+            if (t != null && t.name == typeName)
+                return;
+        }
+
+        VillageBuildingType n = new VillageBuildingType();
+        n.name = typeName;
+        n.footprint = footprint;
+        n.weight = weight;
+        n.maxPerVillage = max;
+        n.minVillageBuildings = minBuildings;
+        n.fallbackHeight = height;
+        n.fallbackColor = color;
+        n.placement = placement;
+
+        if (placement == VillagePlacement.Center)
+        {
+            n.minPerVillage = 1;
+            n.appearChance = chance;
+        }
+
+        buildingTypes.Add(n);
     }
 
     // Der Bahnhof muss nicht in der Inspector-Liste stehen (alte Szenen haben nur die Liste von damals):
@@ -2287,6 +2380,67 @@ public class VillageSystem : MonoBehaviour
 
             world.AddGeneratorBackfill(part.pos, half, part.yaw, plan.level, backfillReach, backfillSlope);
         }
+
+        if (paintGround)
+            PaintVillage(plan);
+    }
+
+    // Malt Strassen, Hoefe und Plaetze in den Boden (nach dem Einebnen, damit die Reihenfolge beim Laden stimmt).
+    void PaintVillage(VillagePlan plan)
+    {
+        // 1) Strassen (leicht ueberlappend, damit keine Fugen entstehen)
+        foreach (VillagePart part in plan.parts)
+        {
+            if (part.type != PartStreet)
+                continue;
+
+            world.AddGeneratorPaint(part.pos, new Vector2(part.size.x * 0.5f + 0.6f, part.size.y * 0.5f + 0.4f),
+                part.yaw, streetMaterial, 0.9f, 0.8f);
+        }
+
+        // 2) Hoefe und Vorplaetze der Gebaeude
+        foreach (VillagePart part in plan.parts)
+        {
+            if (part.type < 0 && part.type != PartMine)
+                continue;
+
+            Quaternion rot = Quaternion.Euler(0f, part.yaw + (part.type >= 0 ? prefabYawOffset : 0f), 0f);
+            Vector3 front = rot * Vector3.forward;
+            string n = part.typeName;
+
+            if (part.type == PartMine)
+            {
+                // Verladestation: festgetretene Erde rundherum
+                world.AddGeneratorPaint(part.pos, part.size * 0.5f + new Vector2(2.5f, 2.5f), part.yaw, yardMaterial, 1.4f, 0.8f);
+                continue;
+            }
+
+            bool hard = n == "Station" || n == "Shop" || n == "Factory" || n == "TownHall";
+
+            // Festgetretener Boden rund ums Haus (schmal, damit die Strasse erkennbar bleibt)
+            world.AddGeneratorPaint(part.pos, part.size * 0.5f + new Vector2(0.9f, 0.9f), part.yaw,
+                hard ? plazaMaterial : yardMaterial, 0.8f, 0.8f);
+
+            // Vorplatz vor der Tuer (groesser bei oeffentlichen Gebaeuden)
+            float depth = hard ? 3.0f : 1.4f;
+            Vector3 c = part.pos + front * (part.size.y * 0.5f + depth);
+
+            world.AddGeneratorPaint(c, new Vector2(part.size.x * (hard ? 0.5f : 0.3f), depth), part.yaw,
+                hard ? plazaMaterial : yardMaterial, 1.4f, 0.8f);
+
+            // Scheunen und Hoefe: groesserer Wirtschaftshof
+            if (n == "Barn" || n == "Factory")
+            {
+                world.AddGeneratorPaint(part.pos - front * 1f, part.size * 0.5f + new Vector2(3f, 3f), part.yaw,
+                    n == "Barn" ? yardMaterial : plazaMaterial, 2.2f, 0.7f);
+            }
+        }
+
+        // 3) Dorfplatz in der Mitte (Schotter) - nur in groesseren Doerfern
+        if (plan.parts.Count >= 10)
+        {
+            world.AddGeneratorPaint(plan.center, new Vector2(6f, 6f), plan.yaw, plazaMaterial, 2.0f, 0.8f);
+        }
     }
 
     // =====================================================================
@@ -3121,6 +3275,21 @@ public class VillageSystem : MonoBehaviour
         VillageInfo info = root.AddComponent<VillageInfo>();
         info.plan = plan;
 
+        // Dekoration (Laternen, Zaeune ...)
+        if (decorEnabled)
+        {
+            VillageDecor decor = root.AddComponent<VillageDecor>();
+            decor.SetLampLights(lampLights, lampLightRange, lampLightIntensity, lampLightColor, lampLightDistance);
+            decor.Setup(plan, prefabYawOffset, streetWidth, decorDensity);
+        }
+
+        // Bewohner mit Tagesablauf (leben nur, solange das Dorf aufgebaut ist).
+        if (residentsEnabled && maxResidentsPerVillage > 0)
+        {
+            VillageResidents residents = root.AddComponent<VillageResidents>();
+            residents.Setup(plan, prefabYawOffset, maxResidentsPerVillage, residentWalkSpeed);
+        }
+
         roots[plan.id] = root;
 
         return root;
@@ -3235,6 +3404,9 @@ public class VillageSystem : MonoBehaviour
             return root;
         }
 
+        if (BuildSpecial(root, type))
+            return root;
+
         GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cube);
         body.name = "Body";
         body.transform.SetParent(root.transform, false);
@@ -3250,6 +3422,151 @@ public class VillageSystem : MonoBehaviour
         SetColor(roof, type.fallbackColor * 0.55f);
 
         return root;
+    }
+
+    // ---------- Platzhalter der Zusatz-Gebaeude (erkennbare Silhouetten aus einfachen Formen) ----------
+
+    GameObject Block(Transform parent, string name, PrimitiveType shape, Vector3 pos, Vector3 scale, Color color)
+    {
+        GameObject g = GameObject.CreatePrimitive(shape);
+        g.name = name;
+        g.transform.SetParent(parent, false);
+        g.transform.localPosition = pos;
+        g.transform.localScale = scale;
+        SetColor(g, color);
+        return g;
+    }
+
+    // Grundform: Koerper mit Dach (wie der normale Platzhalter). Gibt die Hoehe der Dachkante zurueck.
+    void BodyAndRoof(Transform root, VillageBuildingType t, Color wall, Color roof, float height)
+    {
+        float w = t.footprint.x, d = t.footprint.y;
+
+        Block(root, "Body", PrimitiveType.Cube, new Vector3(0f, height * 0.5f, 0f), new Vector3(w, height, d), wall);
+        Block(root, "Roof", PrimitiveType.Cube, new Vector3(0f, height + 0.17f, 0f), new Vector3(w + 0.8f, 0.35f, d + 0.8f), roof);
+    }
+
+    // Baut ein besonderes Aussehen fuer die Zusatz-Typen. false = normaler Platzhalter.
+    bool BuildSpecial(GameObject rootObj, VillageBuildingType t)
+    {
+        Transform r = rootObj.transform;
+        float w = t.footprint.x, d = t.footprint.y, h = t.fallbackHeight;
+        Color brick = new Color(0.55f, 0.28f, 0.22f);
+        Color dark = new Color(0.22f, 0.20f, 0.20f);
+        Color wood = new Color(0.45f, 0.32f, 0.20f);
+
+        switch (t.name)
+        {
+            case "Bakery":
+                BodyAndRoof(r, t, t.fallbackColor, new Color(0.55f, 0.25f, 0.18f), h);
+                Block(r, "Chimney", PrimitiveType.Cube, new Vector3(w * 0.28f, h + 1.0f, -d * 0.2f), new Vector3(0.8f, 2.0f, 0.8f), brick);
+                Block(r, "Awning", PrimitiveType.Cube, new Vector3(0f, h * 0.62f, d * 0.5f + 0.7f), new Vector3(w * 0.6f, 0.1f, 1.4f), new Color(0.85f, 0.45f, 0.20f));
+                Block(r, "Table", PrimitiveType.Cube, new Vector3(w * 0.25f, 0.5f, d * 0.5f + 0.8f), new Vector3(1.4f, 1.0f, 0.6f), wood);
+                return true;
+
+            case "Inn":
+                BodyAndRoof(r, t, t.fallbackColor, new Color(0.30f, 0.20f, 0.16f), h);
+                Block(r, "Upper", PrimitiveType.Cube, new Vector3(0f, h + 1.1f, -d * 0.1f), new Vector3(w * 0.7f, 2.2f, d * 0.6f), t.fallbackColor * 0.95f);
+                Block(r, "UpperRoof", PrimitiveType.Cube, new Vector3(0f, h + 2.4f, -d * 0.1f), new Vector3(w * 0.7f + 0.6f, 0.3f, d * 0.6f + 0.6f), new Color(0.30f, 0.20f, 0.16f));
+                Block(r, "Chimney", PrimitiveType.Cube, new Vector3(-w * 0.32f, h + 1.4f, -d * 0.25f), new Vector3(0.9f, 2.6f, 0.9f), brick);
+                // Wirtshausschild an einem Arm
+                Block(r, "SignPost", PrimitiveType.Cube, new Vector3(w * 0.5f + 0.1f, h * 0.7f, d * 0.5f - 0.3f), new Vector3(0.12f, 0.12f, 1.4f), dark);
+                Block(r, "SignBoard", PrimitiveType.Cube, new Vector3(w * 0.5f + 0.1f, h * 0.7f - 0.45f, d * 0.5f + 0.2f), new Vector3(0.1f, 0.7f, 0.9f), new Color(0.80f, 0.62f, 0.25f));
+                return true;
+
+            case "Smithy":
+                // Offene Werkstatt: Rueckwand, zwei Seitenwaende, Dach auf Pfosten
+                Block(r, "BackWall", PrimitiveType.Cube, new Vector3(0f, h * 0.5f, -d * 0.5f + 0.2f), new Vector3(w, h, 0.4f), t.fallbackColor);
+                Block(r, "SideL", PrimitiveType.Cube, new Vector3(-w * 0.5f + 0.2f, h * 0.5f, 0f), new Vector3(0.4f, h, d), t.fallbackColor);
+                Block(r, "SideR", PrimitiveType.Cube, new Vector3(w * 0.5f - 0.2f, h * 0.5f, 0f), new Vector3(0.4f, h, d * 0.5f), t.fallbackColor);
+                Block(r, "Roof", PrimitiveType.Cube, new Vector3(0f, h + 0.17f, 0f), new Vector3(w + 0.8f, 0.35f, d + 0.8f), dark);
+                Block(r, "Forge", PrimitiveType.Cube, new Vector3(-w * 0.2f, 0.6f, -d * 0.25f), new Vector3(1.8f, 1.2f, 1.4f), brick);
+                Block(r, "Chimney", PrimitiveType.Cube, new Vector3(-w * 0.2f, h + 1.2f, -d * 0.35f), new Vector3(0.9f, 3.2f, 0.9f), brick);
+                Block(r, "Anvil", PrimitiveType.Cube, new Vector3(w * 0.15f, 0.45f, 0f), new Vector3(0.5f, 0.9f, 0.9f), dark);
+                Block(r, "CoalPile", PrimitiveType.Sphere, new Vector3(w * 0.3f, 0.3f, -d * 0.3f), new Vector3(1.4f, 0.8f, 1.2f), new Color(0.08f, 0.08f, 0.09f));
+                return true;
+
+            case "Chapel":
+                BodyAndRoof(r, t, t.fallbackColor, new Color(0.35f, 0.24f, 0.22f), h);
+                // Turm an der Vorderseite mit abgestuftem Dach und Kreuz
+                Block(r, "Tower", PrimitiveType.Cube, new Vector3(0f, h * 0.5f + 2.5f, d * 0.5f - 1.6f), new Vector3(3.2f, h + 5f, 3.2f), t.fallbackColor);
+                Block(r, "Spire1", PrimitiveType.Cube, new Vector3(0f, h + 5.6f, d * 0.5f - 1.6f), new Vector3(2.6f, 1.4f, 2.6f), new Color(0.35f, 0.24f, 0.22f));
+                Block(r, "Spire2", PrimitiveType.Cube, new Vector3(0f, h + 6.9f, d * 0.5f - 1.6f), new Vector3(1.6f, 1.4f, 1.6f), new Color(0.35f, 0.24f, 0.22f));
+                Block(r, "Spire3", PrimitiveType.Cube, new Vector3(0f, h + 8.0f, d * 0.5f - 1.6f), new Vector3(0.7f, 1.2f, 0.7f), new Color(0.35f, 0.24f, 0.22f));
+                Block(r, "CrossV", PrimitiveType.Cube, new Vector3(0f, h + 9.1f, d * 0.5f - 1.6f), new Vector3(0.12f, 1.1f, 0.12f), dark);
+                Block(r, "CrossH", PrimitiveType.Cube, new Vector3(0f, h + 9.3f, d * 0.5f - 1.6f), new Vector3(0.7f, 0.12f, 0.12f), dark);
+                Block(r, "Door", PrimitiveType.Cube, new Vector3(0f, 1.2f, d * 0.5f + 0.02f), new Vector3(1.6f, 2.4f, 0.1f), wood);
+                return true;
+
+            case "PostOffice":
+                BodyAndRoof(r, t, t.fallbackColor, new Color(0.40f, 0.30f, 0.22f), h);
+                Block(r, "Mailbox", PrimitiveType.Cube, new Vector3(w * 0.5f + 0.5f, 0.6f, d * 0.5f), new Vector3(0.5f, 1.2f, 0.5f), new Color(0.75f, 0.15f, 0.12f));
+                Block(r, "SignBoard", PrimitiveType.Cube, new Vector3(0f, h * 0.8f, d * 0.5f + 0.1f), new Vector3(w * 0.5f, 0.6f, 0.1f), new Color(0.15f, 0.20f, 0.45f));
+                return true;
+
+            case "FireStation":
+                BodyAndRoof(r, t, t.fallbackColor, dark, h);
+                Block(r, "DoorL", PrimitiveType.Cube, new Vector3(-w * 0.2f, h * 0.38f, d * 0.5f + 0.02f), new Vector3(w * 0.34f, h * 0.76f, 0.1f), new Color(0.85f, 0.85f, 0.82f));
+                Block(r, "DoorR", PrimitiveType.Cube, new Vector3(w * 0.2f, h * 0.38f, d * 0.5f + 0.02f), new Vector3(w * 0.34f, h * 0.76f, 0.1f), new Color(0.85f, 0.85f, 0.82f));
+                Block(r, "HoseTower", PrimitiveType.Cube, new Vector3(w * 0.38f, h * 0.5f + 2.2f, -d * 0.3f), new Vector3(2.0f, h + 4.4f, 2.0f), t.fallbackColor * 0.9f);
+                Block(r, "TowerCap", PrimitiveType.Cube, new Vector3(w * 0.38f, h + 4.5f, -d * 0.3f), new Vector3(2.6f, 0.3f, 2.6f), dark);
+                return true;
+
+            case "Sawmill":
+                // Offene Halle auf Pfosten, Saegetisch und Stammstapel
+                Block(r, "Roof", PrimitiveType.Cube, new Vector3(0f, h + 0.17f, 0f), new Vector3(w + 0.8f, 0.35f, d + 0.8f), new Color(0.30f, 0.25f, 0.22f));
+                for (int ix = -1; ix <= 1; ix += 2)
+                {
+                    for (int iz = -1; iz <= 1; iz += 2)
+                        Block(r, "Post", PrimitiveType.Cube, new Vector3(ix * (w * 0.5f - 0.3f), h * 0.5f, iz * (d * 0.5f - 0.3f)), new Vector3(0.4f, h, 0.4f), wood);
+                }
+                Block(r, "BackWall", PrimitiveType.Cube, new Vector3(0f, h * 0.45f, -d * 0.5f + 0.2f), new Vector3(w, h * 0.9f, 0.3f), wood * 1.1f);
+                Block(r, "SawTable", PrimitiveType.Cube, new Vector3(0f, 0.6f, 0f), new Vector3(w * 0.6f, 1.2f, 1.2f), new Color(0.50f, 0.50f, 0.50f));
+                Block(r, "Blade", PrimitiveType.Cylinder, new Vector3(0f, 1.6f, 0f), new Vector3(1.6f, 0.03f, 1.6f), new Color(0.75f, 0.75f, 0.78f)).transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+                for (int k = 0; k < 3; k++)
+                {
+                    GameObject log = Block(r, "Log", PrimitiveType.Cylinder, new Vector3(-w * 0.5f + 1.2f + k * 0.0f, 0.4f + k * 0.7f, d * 0.5f + 0.9f), new Vector3(0.7f, w * 0.35f, 0.7f), new Color(0.50f, 0.36f, 0.22f));
+                    log.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+                }
+                return true;
+
+            case "Windmill":
+                // Runder Turm (unten breiter). Oben sitzt ein drehbarer Kopf (Kappe + Welle + Fluegel), der dem Wind folgt (WindmillWind).
+                Block(r, "TowerLow", PrimitiveType.Cylinder, new Vector3(0f, h * 0.3f, 0f), new Vector3(w * 0.85f, h * 0.3f, w * 0.85f), t.fallbackColor);
+                Block(r, "TowerHigh", PrimitiveType.Cylinder, new Vector3(0f, h * 0.8f, 0f), new Vector3(w * 0.62f, h * 0.2f, w * 0.62f), t.fallbackColor);
+
+                GameObject head = new GameObject("Head");
+                head.transform.SetParent(r, false);
+                head.transform.localPosition = new Vector3(0f, h, 0f);
+
+                Block(head.transform, "Cap", PrimitiveType.Cube, new Vector3(0f, 0.3f, 0f), new Vector3(w * 0.75f, 0.9f, w * 0.75f), new Color(0.35f, 0.25f, 0.20f));
+                Block(head.transform, "Shaft", PrimitiveType.Cube, new Vector3(0f, -0.1f, w * 0.38f), new Vector3(0.35f, 0.35f, w * 0.55f), dark);
+
+                GameObject rotor = new GameObject("Rotor");
+                rotor.transform.SetParent(head.transform, false);
+                rotor.transform.localPosition = new Vector3(0f, -0.1f, w * 0.66f);
+
+                Block(rotor.transform, "BladeV", PrimitiveType.Cube, Vector3.zero, new Vector3(0.35f, 7.0f, 0.12f), new Color(0.80f, 0.75f, 0.65f));
+                Block(rotor.transform, "BladeH", PrimitiveType.Cube, Vector3.zero, new Vector3(7.0f, 0.35f, 0.12f), new Color(0.80f, 0.75f, 0.65f));
+                Block(rotor.transform, "Hub", PrimitiveType.Sphere, Vector3.zero, new Vector3(0.6f, 0.6f, 0.6f), dark);
+
+                // Die Fluegel sind nur Optik (kein Hindernis).
+                foreach (Collider c in rotor.GetComponentsInChildren<Collider>())
+                    Destroy(c);
+
+                // Antrieb fuer das Wellennetz: Wellen-Port am Fuss des Turms (der Spieler kann dort Wellen anschliessen).
+                ShaftWindmill drive = rootObj.AddComponent<ShaftWindmill>();
+
+                // Der Port muss VOR der Turmwand liegen, sonst verdeckt die Wand ihn beim Anzielen: Turmradius + 0,7 m.
+                drive.PlacePort(new Vector3(0f, 1.1f, w * 0.85f * 0.5f + 0.7f));
+
+                WindmillWind wind = head.AddComponent<WindmillWind>();
+                wind.rotor = rotor.transform;
+                wind.shaftLink = drive;
+                return true;
+        }
+
+        return false;
     }
 
     // Bahnsteig (Platzhalter): niedrige Kante aus hellem Beton, Oberflaeche etwas ueber dem Boden.
@@ -3287,6 +3604,10 @@ public class VillageSystem : MonoBehaviour
 
     GameObject BuildStreet(VillagePart part)
     {
+        // Mit aufgemalten Strassen (siehe "Boden") gibt es keine Platten mehr; das Teil bleibt als leeres Objekt (fuer den Plan).
+        if (paintGround && !streetPlates)
+            return new GameObject("StreetPart");
+
         // Flache Platte knapp ueber dem Boden (begehbar).
         GameObject s = GameObject.CreatePrimitive(PrimitiveType.Cube);
         s.name = "Street";

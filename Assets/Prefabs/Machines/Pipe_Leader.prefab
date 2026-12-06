@@ -48,7 +48,11 @@ MonoBehaviour:
   medium: 4
   direction: 2
   cableSize: 0
+  plugScale: 1
+  plugOffset: {x: 0, y: 0, z: 0}
+  hidePlugVisual: 0
   maxFlowPerSecond: 5
+  shaftAnyAngle: 0
 --- !u!135 &8145934764738051415
 SphereCollider:
   m_ObjectHideFlags: 0
@@ -118,7 +122,11 @@ MonoBehaviour:
   medium: 4
   direction: 2
   cableSize: 0
+  plugScale: 1
+  plugOffset: {x: 0, y: 0, z: 0}
+  hidePlugVisual: 0
   maxFlowPerSecond: 5
+  shaftAnyAngle: 0
 --- !u!135 &9089239299756572733
 SphereCollider:
   m_ObjectHideFlags: 0
@@ -150,9 +158,8 @@ GameObject:
   m_Component:
   - component: {fileID: 5855439388923431861}
   - component: {fileID: 3345294879857282400}
-  - component: {fileID: 2960923594001785038}
   - component: {fileID: 3069992078887924593}
-  - component: {fileID: 6164138594932362339}
+  - component: {fileID: 1606670561275505500}
   m_Layer: 0
   m_Name: Pipe_Leader
   m_TagString: Untagged
@@ -195,23 +202,6 @@ MonoBehaviour:
   minUpNormal: -1
   alignToSurface: 1
   mountAxis: {x: 0, y: 1, z: 0}
---- !u!114 &2960923594001785038
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2210668800065956722}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: dd4b76533cd5cb041b1a89528b2bcd0f, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  bufferCapacity: 4
-  maxThroughputPerSecond: 5
-  showDebugInfo: 1
-  debugDistance: 8
-  debugHeight: 1.2
 --- !u!114 &3069992078887924593
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -227,7 +217,7 @@ MonoBehaviour:
   categoryId: 
   category: 4
   displayName: 
---- !u!114 &6164138594932362339
+--- !u!114 &1606670561275505500
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -236,12 +226,34 @@ MonoBehaviour:
   m_GameObject: {fileID: 2210668800065956722}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: ce1748d3ac5d4f84f845daf667a3f877, type: 3}
+  m_Script: {fileID: 11500000, guid: 02e51e0699a3e8b4c9476025527e6b89, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  portA: {fileID: 0}
-  portB: {fileID: 0}
-  enabledLink: 1
+  label: '@inline.label'
+  bufferCapacity: 4
+  maxThroughputPerSecond: 5
+  openFraction: 1
+  machineSwitch: {fileID: 0}
+  outputWeights: []
+  drainPerSecond: 0
+  drainEffect: {fileID: 0}
+  shaftRatio: 1
+  shaftAnyAngle: 1
+  shaftEfficiency: 0.98
+  shaftRatedTorqueNm: 0
+  shaftTripSecondsAtDouble: 3
+  shaftCoolSeconds: 12
+  shaftInertiaA: 0.5
+  shaftInertiaB: 0.5
+  rotorA: {fileID: 0}
+  rotorB: {fileID: 0}
+  rotorAxisA: {x: 1, y: 0, z: 0}
+  rotorAxisB: {x: 0, y: 0, z: 1}
+  rotorVisualFactor: 0.05
+  showDebugInfo: 1
+  debugDistance: 8
+  infoAnchor: {fileID: 0}
+  debugHeight: 1.5
 --- !u!1001 &1157703008690415800
 PrefabInstance:
   m_ObjectHideFlags: 0

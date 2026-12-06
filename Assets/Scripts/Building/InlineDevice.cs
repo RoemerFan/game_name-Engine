@@ -18,8 +18,12 @@ using UnityEngine;
 //   - Sicherung: "Shaft Rated Torque Nm" > 0 = bei Dauerueberlast geht es kaputt (Schalter faellt auf AUS)
 // Der Port-Winkel entscheidet, wie die Welle verlaeuft; die Welle selbst bleibt immer gerade.
 //
-// Wichtig: Alle Ports eines Geraets muessen denselben Stoff haben.
-public class InlineDevice : MonoBehaviour, IPortOwner, ISaveable, IShaftLink
+// UNIVERSELLE PORTS (Medium "Any"): Das Geraet nimmt den Stoff an, der angesteckt wird (wie die UniversalJunction):
+//   Welle = Wellen-Zwischenstueck (Gelenk, Uebersetzung, Kupplung, Sicherung), Wasser/Dampf/Russ = Fluessigkeits-Geraet
+//   (Messen, Ventil, Verteilen, Ablass). So braucht man nur EIN Inline Device fuer alles. Strom wird nicht unterstuetzt.
+//
+// Wichtig: Alle FESTEN Ports eines Geraets muessen denselben Stoff haben (Any-Ports passen sich an).
+public class InlineDevice : MonoBehaviour, IPortOwner, ISaveable, IShaftLink, IAdaptiveDevice
 {
     [Header("Allgemein")]
     [LocKey, SerializeField] private string label = "@inline.label";
@@ -55,6 +59,10 @@ public class InlineDevice : MonoBehaviour, IPortOwner, ISaveable, IShaftLink
     [Header("Wellen-Modus (nur bei Wellen-Ports)")]
     [Tooltip("Drehzahl der Seite B (alle Ports ausser dem ersten) geteilt durch die von Seite A (erster Port).")]
     [SerializeField] private float shaftRatio = 1f;
+
+    [Tooltip("An: Die Wellen-Anschluesse dieses Geraets nehmen eine Welle aus jedem Winkel an (Kugelgelenk). " +
+             "Die Welle bekommt dann ein sichtbares Kreuzgelenk. Aus: Die Welle muss innerhalb von 45 Grad vor dem Anschluss liegen.")]
+    [SerializeField] private bool shaftAnyAngle = true;
 
     [Range(0.5f, 1f)]
     [Tooltip("Wirkungsgrad (1 = verlustfrei).")]
@@ -108,7 +116,54 @@ public class InlineDevice : MonoBehaviour, IPortOwner, ISaveable, IShaftLink
 
     // ---------- Wellen-Modus ----------
 
-    private bool shaftMode;
+    private bool shaftFixed;        // mindestens ein Port ist fest ein Wellen-Port
+    private bool hasAny;            // es gibt universelle Ports (Any): Der Stoff kommt vom Angesteckten
+    private bool shaftRegistered;   // gerade im Wellennetz angemeldet
+
+    // Ist das Geraet gerade ein Wellen-Zwischenstueck? (fest, oder ueber Any-Ports mit angesteckter Welle)
+    private bool ShaftActive { get { return shaftRegistered; } }
+
+    // Stoff ueber universelle Ports (siehe IAdaptiveDevice). Wird nur bei neuen Verbindungen neu gesucht.
+    private int cachedVersion = -1;
+    private PortMedium cachedMedium = PortMedium.Any;
+
+    public PortMedium CurrentMedium
+    {
+        get
+        {
+            if (!hasAny)
+                return medium;
+
+            if (cachedVersion != Port.ConnectionVersion)
+            {
+                cachedVersion = Port.ConnectionVersion;
+                cachedMedium = ResolveMedium(new System.Collections.Generic.HashSet<IAdaptiveDevice>());
+            }
+
+            return cachedMedium;
+        }
+    }
+
+    public PortMedium ResolveMedium(System.Collections.Generic.HashSet<IAdaptiveDevice> seen)
+    {
+        if (ports == null)
+            ports = GetComponentsInChildren<Port>(true);
+
+        System.Collections.Generic.List<Port> any = new System.Collections.Generic.List<Port>();
+
+        foreach (Port p in ports)
+        {
+            if (p.RawMedium == PortMedium.Any)
+                any.Add(p);
+        }
+
+        return Port.ResolveFrom(any, this, seen);
+    }
+
+    private bool IsFluidMedium(PortMedium m)
+    {
+        return m == PortMedium.Water || m == PortMedium.Steam || m == PortMedium.Soot;
+    }
     private readonly ShaftPart sideA = new ShaftPart();
     private readonly ShaftPart sideB = new ShaftPart();
     private RotorSpin spinA;
@@ -140,8 +195,12 @@ public class InlineDevice : MonoBehaviour, IPortOwner, ISaveable, IShaftLink
 
         foreach (Port p in ports)
         {
-            if (p.RawMedium != PortMedium.Shaft)
+            if (p.RawMedium != PortMedium.Shaft && p.RawMedium != PortMedium.Any)
                 continue;
+
+            // Kugelgelenk: Welle aus jedem Winkel (Kreuzgelenk wird an der Leitung gezeichnet).
+            if (shaftAnyAngle)
+                p.ShaftAnyAngle = true;
 
             if (first == null)
                 first = p;
@@ -163,7 +222,7 @@ public class InlineDevice : MonoBehaviour, IPortOwner, ISaveable, IShaftLink
             machineSwitch.Label = "@shaftgear.label";
         }
 
-        if (first == null || b.Count == 0)
+        if (shaftFixed && (first == null || b.Count == 0))
             Debug.LogWarning("InlineDevice (Welle): Es werden mindestens zwei Wellen-Ports gebraucht!", this);
     }
 
@@ -180,30 +239,43 @@ public class InlineDevice : MonoBehaviour, IPortOwner, ISaveable, IShaftLink
 
     private void OnEnable()
     {
-        if (!shaftMode)
-            return;
-
-        lastEngaged = Engaged;
-
-        if (machineSwitch != null)
-            machineSwitch.Changed += OnShaftSwitchChanged;
-
-        ShaftGrid.Register(sideA, this);
-        ShaftGrid.Register(sideB, this);
-        ShaftGrid.RegisterLink(this, this);
+        if (shaftFixed)
+            ShaftActivate(true);
     }
 
     private void OnDisable()
     {
-        if (!shaftMode)
+        ShaftActivate(false);
+    }
+
+    // Meldet das Geraet im Wellennetz an oder ab.
+    private void ShaftActivate(bool on)
+    {
+        if (on == shaftRegistered)
             return;
 
-        if (machineSwitch != null)
-            machineSwitch.Changed -= OnShaftSwitchChanged;
+        shaftRegistered = on;
 
-        ShaftGrid.Unregister(sideA);
-        ShaftGrid.Unregister(sideB);
-        ShaftGrid.UnregisterLink(this);
+        if (on)
+        {
+            lastEngaged = Engaged;
+
+            if (machineSwitch != null)
+                machineSwitch.Changed += OnShaftSwitchChanged;
+
+            ShaftGrid.Register(sideA, this);
+            ShaftGrid.Register(sideB, this);
+            ShaftGrid.RegisterLink(this, this);
+        }
+        else
+        {
+            if (machineSwitch != null)
+                machineSwitch.Changed -= OnShaftSwitchChanged;
+
+            ShaftGrid.Unregister(sideA);
+            ShaftGrid.Unregister(sideB);
+            ShaftGrid.UnregisterLink(this);
+        }
     }
 
     private void OnShaftSwitchChanged(bool on)
@@ -253,7 +325,8 @@ public class InlineDevice : MonoBehaviour, IPortOwner, ISaveable, IShaftLink
 
         foreach (Port port in ports)
         {
-            if (port.Direction == PortDirection.Output)
+            // Universelle Ports (Any) geben bei Fluessigkeiten ebenfalls ab (wie beim Verteiler).
+            if (port.Direction == PortDirection.Output || port.RawMedium == PortMedium.Any)
                 outList.Add(port);
         }
 
@@ -262,11 +335,11 @@ public class InlineDevice : MonoBehaviour, IPortOwner, ISaveable, IShaftLink
 
         // Der Stoff des Geraets ist der Stoff des ersten Ports.
         if (ports.Length > 0)
-            medium = ports[0].Medium;
+            medium = ports[0].RawMedium;
 
         foreach (Port port in ports)
         {
-            if (port.Medium != medium)
+            if (port.RawMedium != PortMedium.Any && medium != PortMedium.Any && port.RawMedium != medium)
             {
                 Debug.LogWarning(
                     "InlineDevice: Alle Ports sollten denselben Stoff haben!",
@@ -279,21 +352,20 @@ public class InlineDevice : MonoBehaviour, IPortOwner, ISaveable, IShaftLink
         if (machineSwitch == null)
             machineSwitch = GetComponentInChildren<MachineSwitch>();
 
-        // Wellen-Modus, sobald mindestens ein Port ein Wellen-Port ist.
+        // Wellen-Modus: fest, wenn ein Port ein Wellen-Port ist; sonst (Any-Ports) sobald eine Welle angesteckt wird.
         foreach (Port port in ports)
         {
             if (port.RawMedium == PortMedium.Shaft)
-            {
-                shaftMode = true;
-                break;
-            }
+                shaftFixed = true;
+            else if (port.RawMedium == PortMedium.Any)
+                hasAny = true;
         }
 
-        if (shaftMode)
-        {
+        if (shaftFixed)
             medium = PortMedium.Shaft;
+
+        if (shaftFixed || hasAny)
             SetupShaft();
-        }
 
         // Abfluss-Effekt anfangs aus.
         if (drainEffect != null)
@@ -302,7 +374,11 @@ public class InlineDevice : MonoBehaviour, IPortOwner, ISaveable, IShaftLink
 
     private void Update()
     {
-        if (shaftMode)
+        // Mit Any-Ports: Je nach angestecktem Stoff als Wellen-Zwischenstueck oder als Fluessigkeits-Geraet arbeiten.
+        if (!shaftFixed)
+            ShaftActivate(hasAny && CurrentMedium == PortMedium.Shaft);
+
+        if (ShaftActive)
         {
             ShaftUpdate(Time.deltaTime);
             return;
@@ -328,7 +404,7 @@ public class InlineDevice : MonoBehaviour, IPortOwner, ISaveable, IShaftLink
     {
         float dt = Time.deltaTime;
 
-        if (dt <= 0f || shaftMode)
+        if (dt <= 0f || ShaftActive)
             return;
 
         // Durchfluss dieses Bildes in "pro Sekunde" umrechnen und glaetten,
@@ -352,7 +428,7 @@ public class InlineDevice : MonoBehaviour, IPortOwner, ISaveable, IShaftLink
 
         for (int i = 0; i < outputs.Length; i++)
         {
-            if (outputs[i].IsConnected)
+            if (CanRelease(outputs[i]))
                 weightSum += GetWeight(i);
         }
 
@@ -365,9 +441,22 @@ public class InlineDevice : MonoBehaviour, IPortOwner, ISaveable, IShaftLink
         // Anteil pro Ausgang nach Gewicht.
         for (int i = 0; i < outputs.Length; i++)
         {
-            bool usable = outputs[i].IsConnected && weightSum > 0f;
+            bool usable = CanRelease(outputs[i]) && weightSum > 0f;
             allowance[i] = usable ? releasable * GetWeight(i) / weightSum : 0f;
         }
+    }
+
+    // Darf dieser Ausgang gerade etwas abgeben? Feste Ausgaenge: wenn angeschlossen. Universelle Ports: nur bei einer
+    // Fluessigkeit und wenn die Gegenseite nicht selbst ein reiner Ausgang ist (der nimmt nichts an).
+    private bool CanRelease(Port p)
+    {
+        if (!p.IsConnected)
+            return false;
+
+        if (p.RawMedium != PortMedium.Any)
+            return true;
+
+        return IsFluidMedium(CurrentMedium) && p.Connected != null && p.Connected.Direction != PortDirection.Output;
     }
 
     private float GetWeight(int index)
@@ -412,7 +501,10 @@ public class InlineDevice : MonoBehaviour, IPortOwner, ISaveable, IShaftLink
     // Eingang: Wie viel Platz ist noch frei?
     public float GetFreeSpace(Port port)
     {
-        if (port.Direction != PortDirection.Input || !IsOpen)
+        // Universelle Ports nehmen Fluessigkeiten an, sobald eine Fluessigkeit angesteckt ist; feste nur als Eingang.
+        bool accepts = port.RawMedium == PortMedium.Any ? IsFluidMedium(CurrentMedium) : port.Direction == PortDirection.Input;
+
+        if (!accepts || !IsOpen)
             return 0f;
 
         return Mathf.Max(0f, bufferCapacity - buffer);
@@ -441,7 +533,9 @@ public class InlineDevice : MonoBehaviour, IPortOwner, ISaveable, IShaftLink
     // Eingang: Menge kommt vom vorigen Geraet herein.
     public float GiveTo(Port port, float amount)
     {
-        if (port.Direction != PortDirection.Input)
+        bool accepts = port.RawMedium == PortMedium.Any ? IsFluidMedium(CurrentMedium) : port.Direction == PortDirection.Input;
+
+        if (!accepts)
             return 0f;
 
         float accepted = Mathf.Clamp(
@@ -462,6 +556,7 @@ public class InlineDevice : MonoBehaviour, IPortOwner, ISaveable, IShaftLink
             case PortMedium.Steam: return Loc.T("medium.steam");
             case PortMedium.Soot: return Loc.T("medium.soot");
             case PortMedium.Shaft: return Loc.T("medium.shaft");
+            case PortMedium.Any: return Loc.T("medium.any");
             default: return Loc.T("medium.power");
         }
     }
@@ -497,7 +592,7 @@ public class InlineDevice : MonoBehaviour, IPortOwner, ISaveable, IShaftLink
         if (screen.z <= 0f)
             return;
 
-        if (shaftMode)
+        if (ShaftActive)
         {
             string limit = shaftRatedTorqueNm > 0f ? shaftRatedTorqueNm.ToString("F0") : "-";
             string t = Loc.T("inline.info.shaft", Loc.Resolve(label), Ratio.ToString("0.##"),
@@ -520,7 +615,7 @@ public class InlineDevice : MonoBehaviour, IPortOwner, ISaveable, IShaftLink
 
         string text = Loc.T(
             "inline.info",
-            Loc.Resolve(label), status, MediumName(medium),
+            Loc.Resolve(label), status, MediumName(CurrentMedium),
             flowPerSecond.ToString("F1"), total.ToString("F1"),
             buffer.ToString("F1"), bufferCapacity.ToString("F0"));
 
