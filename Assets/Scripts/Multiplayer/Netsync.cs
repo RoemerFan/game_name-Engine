@@ -30,7 +30,7 @@ public enum NetMode
 // am Router freigeben, oder ihr nutzt ein VPN (z. B. Tailscale, ZeroTier).
 public class NetSync : MonoBehaviour
 {
-    public const int ProtocolVersion = 10;
+    public const int ProtocolVersion = 13;
     public const int MaxPlayers = 4;
 
     // Nachrichtentypen
@@ -966,6 +966,7 @@ public class NetSync : MonoBehaviour
 
         BuildSceneRoots();
         NetItems.OnHostStarted();
+        NetWork.OnHostStarted();
         LocalAddresses = FindLocalAddresses();
 
         ShowMessage(Loc.T("net.status.host", names.Count, port));
@@ -1076,6 +1077,7 @@ public class NetSync : MonoBehaviour
 
         // Lose Gegenstaende wieder rein lokal.
         NetItems.OnDisconnected();
+        NetWork.OnDisconnected();
 
         if (wasOnline && showMessage)
             ShowMessage(Loc.T("net.status.offline"));
@@ -1236,6 +1238,11 @@ public class NetSync : MonoBehaviour
             {
                 // Eingaben der Mitspieler fuer Loks (siehe TrainNet.cs).
                 TrainNet.HandleHost(peer.id, type, payload);
+            }
+            else if (NetWork.IsWorkMessage(type))
+            {
+                // Arbeiter-Anfragen der Mitspieler (siehe NetWork.cs).
+                NetWork.HandleHost(peer.id, type, payload);
             }
         }
         catch (Exception e)
@@ -1567,6 +1574,8 @@ public class NetSync : MonoBehaviour
                     NetItems.HandleClient(type, payload, ready);
                 else if (TrainNet.IsTrainMessage(type) && ready)
                     TrainNet.HandleClient(type, payload);
+                else if (NetWork.IsWorkMessage(type) && ready)
+                    NetWork.HandleClient(type, payload);
 
                 break;
         }
@@ -1644,6 +1653,7 @@ public class NetSync : MonoBehaviour
 
         // Nachrichten zu losen Gegenstaenden, die waehrend des Ladens kamen, verarbeiten.
         NetItems.OnReady();
+        NetWork.OnReady();
 
         // Kommandos, die waehrend des Ladens eingetroffen sind, nachholen.
         foreach (NetCommand c in pendingCommands)

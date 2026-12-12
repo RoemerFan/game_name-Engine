@@ -1,0 +1,277 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a49ca0d78b3698240b77d659786ada1c, type: 3}
+  m_Name: Lokschuppen_1
+  m_EditorClassIdentifier: 
+  kit: {fileID: 11400000, guid: 41e99a8a8f4c254419a851bc8cba6542, type: 2}
+  width: 4
+  depth: 4
+  floors: 1
+  cornerPosts: 1
+  plinth: 1
+  plinthHeight: 0.45
+  interiorLights: 0
+  roofType: 2
+  roofPitch: 35
+  roofOverhang: 0.449
+  roofThickness: 0.18
+  styles:
+  - {fileID: 11400000, guid: c9761afd1b2ee934ba2f36d0f92794f2, type: 2}
+  cells:
+  - floor: 0
+    x: 0
+    z: 0
+    style: 0
+  - floor: 0
+    x: 1
+    z: 0
+    style: 0
+  - floor: 0
+    x: 2
+    z: 0
+    style: 0
+  - floor: 0
+    x: 3
+    z: 0
+    style: 0
+  - floor: 0
+    x: 0
+    z: 1
+    style: 0
+  - floor: 0
+    x: 1
+    z: 1
+    style: 0
+  - floor: 0
+    x: 2
+    z: 1
+    style: 0
+  - floor: 0
+    x: 3
+    z: 1
+    style: 0
+  - floor: 0
+    x: 0
+    z: 2
+    style: 0
+  - floor: 0
+    x: 1
+    z: 2
+    style: 0
+  - floor: 0
+    x: 2
+    z: 2
+    style: 0
+  - floor: 0
+    x: 3
+    z: 2
+    style: 0
+  - floor: 0
+    x: 0
+    z: 3
+    style: 0
+  - floor: 0
+    x: 1
+    z: 3
+    style: 0
+  - floor: 0
+    x: 2
+    z: 3
+    style: 0
+  - floor: 0
+    x: 3
+    z: 3
+    style: 0
+  edges:
+  - floor: 0
+    axis: 0
+    x: 0
+    z: 0
+    kind: 2
+    variant: 0
+    style: 0
+  - floor: 0
+    axis: 1
+    x: 0
+    z: 0
+    kind: 0
+    variant: 0
+    style: 0
+  - floor: 0
+    axis: 0
+    x: 1
+    z: 0
+    kind: 2
+    variant: 0
+    style: 0
+  - floor: 0
+    axis: 0
+    x: 2
+    z: 0
+    kind: 0
+    variant: 0
+    style: 0
+  - floor: 0
+    axis: 0
+    x: 3
+    z: 0
+    kind: 2
+    variant: 0
+    style: 0
+  - floor: 0
+    axis: 1
+    x: 4
+    z: 0
+    kind: 0
+    variant: 0
+    style: 0
+  - floor: 0
+    axis: 1
+    x: 0
+    z: 1
+    kind: 2
+    variant: 0
+    style: 0
+  - floor: 0
+    axis: 1
+    x: 4
+    z: 1
+    kind: 0
+    variant: 0
+    style: 0
+  - floor: 0
+    axis: 1
+    x: 0
+    z: 2
+    kind: 2
+    variant: 0
+    style: 0
+  - floor: 0
+    axis: 1
+    x: 4
+    z: 2
+    kind: 0
+    variant: 0
+    style: 0
+  - floor: 0
+    axis: 0
+    x: 0
+    z: 4
+    kind: 2
+    variant: 0
+    style: 0
+  - floor: 0
+    axis: 1
+    x: 0
+    z: 3
+    kind: 0
+    variant: 0
+    style: 0
+  - floor: 0
+    axis: 0
+    x: 1
+    z: 4
+    kind: 2
+    variant: 0
+    style: 0
+  - floor: 0
+    axis: 0
+    x: 2
+    z: 4
+    kind: 1
+    variant: 0
+    style: 0
+  - floor: 0
+    axis: 0
+    x: 3
+    z: 4
+    kind: 2
+    variant: 0
+    style: 0
+  - floor: 0
+    axis: 1
+    x: 4
+    z: 3
+    kind: 0
+    variant: 0
+    style: 0
+  props:
+  - floor: 0
+    x: 2
+    z: 3
+    kind: 8
+    dir: 0
+    variant: 0
+    style: 0
+  - floor: 0
+    x: 3
+    z: 0
+    kind: 5
+    dir: 0
+    variant: 0
+    style: 0
+  - floor: 0
+    x: 2
+    z: 0
+    kind: 14
+    dir: 0
+    variant: 0
+    style: 0
+  - floor: 0
+    x: 3
+    z: 1
+    kind: 15
+    dir: 3
+    variant: 0
+    style: 0
+  - floor: 0
+    x: 0
+    z: 2
+    kind: 16
+    dir: 1
+    variant: 0
+    style: 0
+  - floor: 0
+    x: 2
+    z: 1
+    kind: 12
+    dir: 0
+    variant: 0
+    style: 0
+  - floor: 0
+    x: 2
+    z: 2
+    kind: 13
+    dir: 2
+    variant: 0
+    style: 0
+  - floor: 0
+    x: 1
+    z: 1
+    kind: 13
+    dir: 1
+    variant: 0
+    style: 0
+  - floor: 0
+    x: 1
+    z: 0
+    kind: 11
+    dir: 0
+    variant: 0
+    style: 0
+  - floor: 0
+    x: 0
+    z: 1
+    kind: 11
+    dir: 1
+    variant: 0
+    style: 0

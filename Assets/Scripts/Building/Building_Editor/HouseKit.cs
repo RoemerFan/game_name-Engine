@@ -20,6 +20,13 @@ public class HouseKit : ScriptableObject
     [Tooltip("Dicke der Platzhalter-Waende (Meter).")]
     [Min(0.05f)] public float wallThickness = 0.25f;
 
+    [Header("Eigene Modelle anpassen (gilt fuer Bausteine, die bei 'Fit' / 'Auto Center' auf 'Inherit' stehen)")]
+    [Tooltip("Wie eigene Modelle auf das Raster skaliert werden. None = so lassen, wie sie sind.")]
+    public ModuleFit defaultFit = ModuleFit.None;
+
+    [Tooltip("An: Modelle werden automatisch zentriert (Mitte in X/Z, Unterkante auf Bodenhoehe), egal wo ihr Pivot liegt.")]
+    public bool defaultAutoCenter = false;
+
     public List<HouseModule> modules = new List<HouseModule>();
 
     // Alle Bausteine einer Art.

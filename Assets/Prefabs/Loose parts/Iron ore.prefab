@@ -9,6 +9,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 6575019214679487636}
+  - component: {fileID: 4286718903220734053}
   m_Layer: 0
   m_Name: Iron ore
   m_TagString: Untagged
@@ -32,6 +33,22 @@ Transform:
   - {fileID: 4241232517139351913}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &4286718903220734053
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9115617857404799292}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: de984bad473538d48b9aaafb7f14a7ad, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  kind: 1
+  metal: 
+  massKg: 0
+  comp: 
 --- !u!1001 &4418413854419070594
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -172,6 +189,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0251fe88e14a88447b9d30a60930c71e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  holdEuler: {x: 0, y: 0, z: 0}
+  holdOffset: {x: 0, y: 0, z: 0}
+  holdFollowsPitch: 1
 --- !u!1 &3953378108615302374 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: -8391222552659086748, guid: bb2dd2ec9fd4b0a468ebd7047a139c65, type: 3}

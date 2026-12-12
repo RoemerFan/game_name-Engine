@@ -9,6 +9,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 2024098244836064801}
+  - component: {fileID: 5903412659907528552}
   m_Layer: 0
   m_Name: Slag
   m_TagString: Untagged
@@ -32,6 +33,22 @@ Transform:
   - {fileID: 6407822157115759590}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &5903412659907528552
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 939879651666468737}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: de984bad473538d48b9aaafb7f14a7ad, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  kind: 3
+  metal: 
+  massKg: 1
+  comp: 
 --- !u!1001 &6874622992563731469
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -169,6 +186,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0251fe88e14a88447b9d30a60930c71e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  holdEuler: {x: 0, y: 0, z: 0}
+  holdOffset: {x: 0, y: 0, z: 0}
+  holdFollowsPitch: 1
 --- !u!54 &6044214588421421306
 Rigidbody:
   m_ObjectHideFlags: 0

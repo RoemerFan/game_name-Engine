@@ -1,3 +1,3 @@
-# Beschreibungen zu den Texten (nur fuer den Editor, gehen nicht ins Spiel). Format: schluessel=Beschreibung
+# Descriptions of the texts (editor only, not shipped with the game). Format: key=description
 common.on=Whether something is activated
 common.off=Whether something is deactivated

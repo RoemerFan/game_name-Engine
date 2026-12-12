@@ -47,6 +47,12 @@ public class VillageBuildingType
     [Tooltip("Prefabs dieses Typs (Ursprung am Boden, Mitte der Grundflaeche). Mehrere = zufaellige Auswahl. Leer = Platzhalter.")]
     public GameObject[] prefabs;
 
+    [Tooltip("Haus-Baupläne aus dem Haus-Editor (werden benutzt, wenn keine Prefabs eingetragen sind). Mehrere = zufaellige Auswahl pro Gebaeude.")]
+    public HouseBlueprint[] blueprints;
+
+    [Tooltip("An: 'Footprint' wird automatisch aus dem groessten Bauplan uebernommen.")]
+    public bool footprintFromBlueprints = true;
+
     [Header("Platzhalter (wenn kein Prefab)")]
     public float fallbackHeight = 3.5f;
     public Color fallbackColor = new Color(0.72f, 0.62f, 0.48f);
@@ -482,6 +488,91 @@ public class VillageSystem : MonoBehaviour
 
         if (extraBuildings)
             EnsureExtraTypes();
+
+        SyncBlueprintFootprints();
+    }
+
+    // Uebernimmt die Grundflaeche der Haus-Baupläne in den Gebaeudetyp (der Dorfplan rechnet mit "footprint").
+    void SyncBlueprintFootprints()
+    {
+        foreach (VillageBuildingType t in buildingTypes)
+        {
+            if (t == null || !t.footprintFromBlueprints || t.blueprints == null || t.blueprints.Length == 0)
+                continue;
+
+            if (t.prefabs != null && t.prefabs.Length > 0)
+                continue;
+
+            Vector2 max = Vector2.zero;
+
+            foreach (HouseBlueprint bp in t.blueprints)
+            {
+                if (bp == null)
+                    continue;
+
+                Vector2 f = bp.FootprintMeters();
+                max = new Vector2(Mathf.Max(max.x, f.x), Mathf.Max(max.y, f.y));
+            }
+
+            if (max.x > 0f && max.y > 0f)
+                t.footprint = max;
+        }
+    }
+
+    // Fertige Haeuser aus Bauplänen: einmal gebaut (unsichtbar abgelegt), danach nur noch kopiert (spart Rechenzeit und Speicher).
+    readonly Dictionary<HouseBlueprint, GameObject> houseProtos = new Dictionary<HouseBlueprint, GameObject>();
+
+    GameObject BuildFromBlueprint(VillageBuildingType type, VillagePart part)
+    {
+        if (type.blueprints == null || type.blueprints.Length == 0)
+            return null;
+
+        HouseBlueprint bp = type.blueprints[Mathf.Abs(part.variant) % type.blueprints.Length];
+
+        if (bp == null)
+            return null;
+
+        GameObject proto;
+
+        if (!houseProtos.TryGetValue(bp, out proto) || proto == null)
+        {
+            proto = HouseBuilder.Build(bp, transform, "HausVorlage_" + bp.name);
+            proto.SetActive(false);
+            houseProtos[bp] = proto;
+        }
+
+        GameObject instance = Instantiate(proto);
+        instance.transform.SetParent(null, false);
+        instance.name = type.name;
+        instance.SetActive(true);
+        TintHouse(instance, part.variant);
+        return instance;
+    }
+
+    // Leichte Farbunterschiede pro Haus, damit nicht alle gleich aussehen (nur Teile mit einem einzigen, nicht durchsichtigen Material).
+    static void TintHouse(GameObject house, int seed)
+    {
+        System.Random rnd = new System.Random(seed * 7919 + 13);
+        float v = 0.9f + (float)rnd.NextDouble() * 0.18f;
+        float warm = ((float)rnd.NextDouble() - 0.5f) * 0.08f;
+        MaterialPropertyBlock mpb = new MaterialPropertyBlock();
+
+        foreach (Renderer r in house.GetComponentsInChildren<Renderer>(true))
+        {
+            Material[] mats = r.sharedMaterials;
+
+            if (mats.Length != 1 || mats[0] == null || !mats[0].HasProperty("_Color"))
+                continue;
+
+            Color c = mats[0].color;
+
+            if (c.a < 0.99f)
+                continue;
+
+            r.GetPropertyBlock(mpb);
+            mpb.SetColor("_Color", new Color(c.r * v * (1f + warm), c.g * v, c.b * v * (1f - warm), c.a));
+            r.SetPropertyBlock(mpb);
+        }
     }
 
     // Haengt fehlende Zusatz-Gebaeude an die Liste an (hinten, damit sich die Nummern der bisherigen Typen nicht aendern).
@@ -2936,6 +3027,7 @@ public class VillageSystem : MonoBehaviour
     {
         PlayerWallet.Save(bag);
         VillagePowerSystem.Save(bag);
+        WorkerManager.Save(bag);
 
         if (Instance != null)
             Instance.WriteEconomy(bag);
@@ -2946,6 +3038,7 @@ public class VillageSystem : MonoBehaviour
     {
         PlayerWallet.Load(bag);
         VillagePowerSystem.Load(bag);
+        WorkerManager.Load(bag);
 
         if (Instance != null)
             Instance.ReadEconomy(bag);
@@ -3386,6 +3479,12 @@ public class VillageSystem : MonoBehaviour
                 return instance;
             }
         }
+
+        // Haus aus dem Haus-Editor (Bauplan)
+        GameObject fromPlan = BuildFromBlueprint(type, part);
+
+        if (fromPlan != null)
+            return fromPlan;
 
         // Platzhalter: Quader mit etwas ueberstehendem Dach.
         GameObject root = new GameObject(type.name);

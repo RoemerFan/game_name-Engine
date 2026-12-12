@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8e5f8f2851cf25c4b8fdf85e9dd8a3fa, type: 3}
+  m_Name: Lokschuppen_1_Material
+  m_EditorClassIdentifier: 
+  entries:
+  - surface: 0
+    material: {fileID: 2100000, guid: 578506760ca15a249a4ec0949faaf70e, type: 2}
+  - surface: 1
+    material: {fileID: 2100000, guid: f50735dd7b2bc7142b007aedd15476a8, type: 2}
+  - surface: 2
+    material: {fileID: 2100000, guid: bd338d6ac7655d142a7afa1ea5ad9a40, type: 2}
+  - surface: 3
+    material: {fileID: 2100000, guid: 100222ecb4ff23a4d99326d492cc1949, type: 2}
+  - surface: 4
+    material: {fileID: 2100000, guid: ccaea919043c428419acbb33a136abe8, type: 2}
+  - surface: 5
+    material: {fileID: 2100000, guid: b3c2921ee13dfc8428da3b0e37194c35, type: 2}
+  - surface: 6
+    material: {fileID: 2100000, guid: 70436363c8255d9429b4c3b4000705c3, type: 2}
+  - surface: 7
+    material: {fileID: 2100000, guid: c09a327defe1dc74e9616de236527e1b, type: 2}
