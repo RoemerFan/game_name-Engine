@@ -51,6 +51,17 @@ public class Wagon : TrainCar, ISaveable
             if (tender != null)
                 t += tender.SuppliesMassTons;
 
+            // Fahrgaeste (PassengerCoach) und Fluessigkeit (WagonTank) wiegen mit.
+            PassengerCoach coach = GetComponentInChildren<PassengerCoach>(true);
+
+            if (coach != null)
+                t += coach.PassengerMassTons;
+
+            WagonTank tank = GetComponentInChildren<WagonTank>(true);
+
+            if (tank != null)
+                t += tank.MassTons;
+
             return t;
         }
     }
@@ -171,11 +182,31 @@ public class Wagon : TrainCar, ISaveable
     public void SaveState(StateBag bag)
     {
         bag.SetInt("hatch", hatchOpen ? 1 : 0);
+
+        PassengerCoach coach = GetComponentInChildren<PassengerCoach>(true);
+
+        if (coach != null)
+            coach.SaveState(bag);
+
+        WagonTank tank = GetComponentInChildren<WagonTank>(true);
+
+        if (tank != null)
+            tank.SaveState(bag);
     }
 
     public void LoadState(StateBag bag)
     {
         hatchOpen = bag.GetInt("hatch", 0) == 1;
+
+        PassengerCoach coach = GetComponentInChildren<PassengerCoach>(true);
+
+        if (coach != null)
+            coach.LoadState(bag);
+
+        WagonTank tank = GetComponentInChildren<WagonTank>(true);
+
+        if (tank != null)
+            tank.LoadState(bag);
     }
 
     private static string F(float v)

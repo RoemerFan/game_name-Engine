@@ -449,20 +449,187 @@ public class ItemStorage : MonoBehaviour, ISaveable
             ps.y != 0f ? world.y / ps.y : world.y,
             ps.z != 0f ? world.z / ps.z : world.z);
 
-        // Platz im Haufen: gleichmaessig verteilt, mit festem Zufall pro Nummer.
+        // Platz im Haufen: feste Plaetze pro Nummer (siehe BuildSlots), damit nichts ineinander liegt,
+        // kein Stueck ueber den Rand ragt und jedes neue Stueck sichtbar dazukommt.
+        float radius = PieceRadius(prefab, ps);
+        List<Vector3> slots = GetSlots(radius);
+        Vector3 pos = slots[index % slots.Count];
+
         System.Random rng = new System.Random(index * 7919 + 13);
-        int perLayer = Mathf.Max(1, piecesPerLayer);
-        int layer = index / perLayer;
-
-        float x = ((float)rng.NextDouble() - 0.5f) * pileSize.x;
-        float z = ((float)rng.NextDouble() - 0.5f) * pileSize.z;
-        float y = Mathf.Min(layer * layerHeight, pileSize.y) + (float)rng.NextDouble() * 0.02f;
-
-        v.transform.localPosition = new Vector3(x, y, z);
+        v.transform.localPosition = pos;
         v.transform.localRotation = Quaternion.Euler(
             (float)rng.NextDouble() * 360f, (float)rng.NextDouble() * 360f, (float)rng.NextDouble() * 360f);
 
         return v;
+    }
+
+    // ---------- Haufen-Layout ----------
+
+    private readonly Dictionary<string, float> pieceRadius = new Dictionary<string, float>();
+    private List<Vector3> slotCache;
+    private string slotKey = "";
+
+    // Grober Radius eines Stuecks (in den Einheiten des Haufen-Elternobjekts), aus den Meshes des Prefabs.
+    private float PieceRadius(GameObject prefab, Vector3 parentScale)
+    {
+        float r;
+
+        if (pieceRadius.TryGetValue(prefab.name, out r))
+            return r;
+
+        Bounds total = new Bounds();
+        bool any = false;
+        Matrix4x4 toRoot = prefab.transform.worldToLocalMatrix;
+
+        foreach (MeshFilter mf in prefab.GetComponentsInChildren<MeshFilter>(true))
+        {
+            if (mf.sharedMesh == null)
+                continue;
+
+            Bounds mb = mf.sharedMesh.bounds;
+            Matrix4x4 m = toRoot * mf.transform.localToWorldMatrix;
+
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 corner = mb.center + Vector3.Scale(mb.extents,
+                    new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
+                Vector3 pt = m.MultiplyPoint3x4(corner);
+
+                if (!any)
+                {
+                    total = new Bounds(pt, Vector3.zero);
+                    any = true;
+                }
+                else
+                {
+                    total.Encapsulate(pt);
+                }
+            }
+        }
+
+        // Weltgroesse = Root-Groesse mal Prefab-Skalierung; dann in Einheiten des Elternobjekts.
+        Vector3 size = any ? Vector3.Scale(total.size, prefab.transform.lossyScale) : Vector3.one * 0.1f;
+        float sx = parentScale.x != 0f ? size.x / parentScale.x : size.x;
+        float sy = parentScale.y != 0f ? size.y / parentScale.y : size.y;
+        float sz = parentScale.z != 0f ? size.z / parentScale.z : size.z;
+
+        // Die Stuecke drehen sich zufaellig: Mittelwert der drei Seiten als Durchmesser.
+        r = Mathf.Max(0.01f, (sx + sy + sz) / 3f * 0.5f);
+        pieceRadius[prefab.name] = r;
+        return r;
+    }
+
+    // Wie viele Plaetze haben "layers" Schichten bei diesem Abstand?
+    private static int CapacityFor(float spacing, float ux, float uz, int layers)
+    {
+        int total = 0;
+
+        for (int layer = 0; layer < layers; layer++)
+        {
+            float f = Mathf.Max(0.3f, 1f - layer * 0.14f);
+            int cols = Mathf.Max(1, Mathf.FloorToInt(ux * f / spacing) + 1);
+            int rows = Mathf.Max(1, Mathf.FloorToInt(uz * f / spacing) + 1);
+            total += cols * rows;
+        }
+
+        return total;
+    }
+
+    // Berechnet feste Plaetze fuer alle maxItems Stuecke: Schichten uebereinander, nach oben schmaler (wie ein Haufen),
+    // innerhalb der Grundflaeche abzueglich der Stueckgroesse. Die Plaetze haengen nur von den Einstellungen ab,
+    // nicht davon, wie viele Stuecke gerade da sind: Ein neues Stueck verschiebt kein altes.
+    private List<Vector3> GetSlots(float r)
+    {
+        int count = Mathf.Max(1, maxItems);
+        string key = count + "|" + pileSize.x + "|" + pileSize.y + "|" + pileSize.z + "|" + layerHeight + "|" + piecesPerLayer + "|" + r;
+
+        if (slotCache != null && key == slotKey)
+            return slotCache;
+
+        List<Vector3> slots = new List<Vector3>();
+        float ux = Mathf.Max(0f, pileSize.x - 2f * r);
+        float uz = Mathf.Max(0f, pileSize.z - 2f * r);
+
+        // Abstand der Stuecke: so gross wie moeglich, solange alle maxItems noch in die Schichten passen, die in die
+        // Haufenhoehe passen (sonst waere der Haufen eine duenne, weit verstreute Schicht statt eines Haufens).
+        int targetLayers = Mathf.Clamp(Mathf.FloorToInt(pileSize.y / Mathf.Max(0.01f, layerHeight)) + 1, 1, 8);
+        float minSpacing = Mathf.Max(0.01f, r * 1.5f);
+        float spacing = minSpacing;
+
+        for (int i = 0; i < 40; i++)
+        {
+            float next = spacing * 1.08f;
+
+            if (CapacityFor(next, ux, uz, targetLayers) < count)
+                break;
+
+            spacing = next;
+        }
+
+        // 1. Durchgang: Wie viele Schichten werden gebraucht?
+        List<int> perLayer = new List<int>();
+        int total = 0;
+
+        for (int layer = 0; layer < 60 && total < count; layer++)
+        {
+            float f = Mathf.Max(0.3f, 1f - layer * 0.14f);
+            int cols = Mathf.Max(1, Mathf.FloorToInt(ux * f / spacing) + 1);
+            int rows = Mathf.Max(1, Mathf.FloorToInt(uz * f / spacing) + 1);
+            int n = Mathf.Max(1, cols * rows);
+            perLayer.Add(n);
+            total += n;
+        }
+
+        // Schichthoehe: hoechstens "layerHeight", aber so, dass alle Schichten unter die Haufenhoehe passen.
+        float step = perLayer.Count > 1 ? Mathf.Min(layerHeight, pileSize.y / (perLayer.Count - 1)) : 0f;
+        System.Random rng = new System.Random(4711);
+
+        // 2. Durchgang: Plaetze erzeugen (Raster mit leichtem Wackeln, jede Schicht um eine halbe Zelle versetzt).
+        for (int layer = 0; layer < perLayer.Count; layer++)
+        {
+            float f = Mathf.Max(0.3f, 1f - layer * 0.14f);
+            int cols = Mathf.Max(1, Mathf.FloorToInt(ux * f / spacing) + 1);
+            int rows = Mathf.Max(1, Mathf.FloorToInt(uz * f / spacing) + 1);
+            float w = ux * f;
+            float d = uz * f;
+            float cellX = cols > 1 ? w / (cols - 1) : 0f;
+            float cellZ = rows > 1 ? d / (rows - 1) : 0f;
+            float shift = (layer % 2 == 1 && cols > 1) ? cellX * 0.5f : 0f;
+
+            List<Vector3> row = new List<Vector3>();
+
+            for (int zi = 0; zi < rows; zi++)
+            {
+                for (int xi = 0; xi < cols; xi++)
+                {
+                    float x = (cols > 1 ? -w * 0.5f + xi * cellX : 0f) + shift;
+                    float z = rows > 1 ? -d * 0.5f + zi * cellZ : 0f;
+
+                    // Leichtes Wackeln, aber nie ueber den erlaubten Rand hinaus.
+                    x += ((float)rng.NextDouble() - 0.5f) * spacing * 0.3f;
+                    z += ((float)rng.NextDouble() - 0.5f) * spacing * 0.3f;
+                    x = Mathf.Clamp(x, -ux * 0.5f, ux * 0.5f);
+                    z = Mathf.Clamp(z, -uz * 0.5f, uz * 0.5f);
+
+                    row.Add(new Vector3(x, layer * step, z));
+                }
+            }
+
+            // Reihenfolge innerhalb der Schicht mischen: Ein halb gefuellter Haufen sieht verstreut aus, nicht einseitig.
+            for (int i = row.Count - 1; i > 0; i--)
+            {
+                int j = rng.Next(i + 1);
+                Vector3 tmp = row[i];
+                row[i] = row[j];
+                row[j] = tmp;
+            }
+
+            slots.AddRange(row);
+        }
+
+        slotCache = slots;
+        slotKey = key;
+        return slots;
     }
 
     private static string CleanName(string name)

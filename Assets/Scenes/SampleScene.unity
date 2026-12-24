@@ -553,7 +553,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!114 &328289203
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2981,6 +2981,11 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 83a2028a58625794f90bc5c2ed1edc70, type: 3}
+--- !u!1 &1912964390 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 8012817655259181164, guid: c53b98b83c1174443a3a79b24e368bea, type: 3}
+  m_PrefabInstance: {fileID: 8539849330164830205}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1001 &1922144680
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -3171,7 +3176,7 @@ MonoBehaviour:
   - {fileID: 1365839612}
   - {fileID: 1693947817}
   - {fileID: 2032367895}
-  - {fileID: 7287529805419130380}
+  - {fileID: 1912964390}
   - {fileID: 8848722944649000219, guid: dee53d88a362eeb449a2ee4ad0d95307, type: 3}
   - {fileID: 2357205252432677828, guid: 44e32c38c1f7d3f4fa4bec97ba5a2edb, type: 3}
   - {fileID: 4611826592250826665, guid: d909604403a701e48b819c24216123ac, type: 3}
@@ -3333,6 +3338,7 @@ MonoBehaviour:
     seconds: 1.6
   reach: 4
   digRadius: 0.45
+  minRadiusInCells: 0.75
   digSpeed: 1
   coalDropPrefab: {fileID: 5489179479533185225, guid: da611d5e0a7082140aa97c9d9c5c07fd, type: 3}
   coalVolumePerPiece: 0.05
@@ -5165,11 +5171,6 @@ GameObject:
 Transform:
   m_CorrespondingSourceObject: {fileID: 908953932641899680, guid: 41615211a21cfe3429ea3289d3861b8c, type: 3}
   m_PrefabInstance: {fileID: 3480094109602189652}
-  m_PrefabAsset: {fileID: 0}
---- !u!1 &7287529805419130380 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 5610138323566657647, guid: 8d929248deff0374e9887b87fdf833b8, type: 3}
-  m_PrefabInstance: {fileID: 7428870670818791101}
   m_PrefabAsset: {fileID: 0}
 --- !u!1001 &7428870670818791101
 PrefabInstance:

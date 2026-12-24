@@ -50,7 +50,8 @@ public enum WagonKind
     Hopper,         // offener Wagen mit Bodenklappe (Erz, Kohle, Barren ...)
     TenderCoal,     // Tender-Wagen: Kohlelager + Wassertank (fuer Dampfloks ohne eigenen Tender)
     TenderDiesel,   // Tender-Wagen: Dieseltank
-    TenderElectric  // Tender-Wagen: Batterie
+    TenderElectric, // Tender-Wagen: Batterie
+    Passenger       // Personenwagen: Sitze, Tueren, Treppen (PassengerCoach)
 }
 
 // Ein Wagen-Typ. Leeres Prefab = Platzhalter.
@@ -193,7 +194,8 @@ public class TrackManager : MonoBehaviour
         new WagonRecipe { id = "hopper", displayName = "Gueterwagen (Bodenklappe)", placeholder = WagonKind.Hopper },
         new WagonRecipe { id = "tender_coal", displayName = "Tender-Wagen (Kohle + Wasser)", placeholder = WagonKind.TenderCoal },
         new WagonRecipe { id = "tender_diesel", displayName = "Tender-Wagen (Diesel)", placeholder = WagonKind.TenderDiesel },
-        new WagonRecipe { id = "tender_electric", displayName = "Tender-Wagen (Batterie)", placeholder = WagonKind.TenderElectric }
+        new WagonRecipe { id = "tender_electric", displayName = "Tender-Wagen (Batterie)", placeholder = WagonKind.TenderElectric },
+        new WagonRecipe { id = "coach", displayName = "Personenwagen", placeholder = WagonKind.Passenger }
     };
 
     [Tooltip("Fahrzeuge kuppeln von selbst an, wenn sie langsam genug auf ein freies Ende auffahren.")]
@@ -3055,8 +3057,29 @@ public class TrackManager : MonoBehaviour
     {
         Wagon wagon = FindCar(id) as Wagon;
 
-        if (wagon != null && function == 0)
+        if (wagon == null)
+            return;
+
+        if (function == 0)
+        {
             wagon.ToggleHatch();
+        }
+        else if (function >= 10 && function < 40)
+        {
+            // Waggontuer Nr. (function - 10), siehe PassengerCoach / CoachDoor.
+            PassengerCoach coach = wagon.GetComponentInChildren<PassengerCoach>(true);
+
+            if (coach != null)
+                coach.ToggleDoor(function - 10);
+        }
+        else if (function == 40)
+        {
+            // Ablasshahn des Tankwagens (siehe WagonTank / WagonTankTap).
+            WagonTank tank = wagon.GetComponentInChildren<WagonTank>(true);
+
+            if (tank != null)
+                tank.tapOpen = !tank.tapOpen;
+        }
     }
 
     public void ExecuteRemoveLoco(int netId)

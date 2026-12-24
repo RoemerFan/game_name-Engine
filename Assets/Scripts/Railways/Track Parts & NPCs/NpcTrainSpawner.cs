@@ -392,7 +392,7 @@ public class NpcTrainSpawner : MonoBehaviour
             if (!AreaFree(pos))
                 continue;
 
-            Locomotive loco = SpawnConsist(m, net, edge, dist, dir, line.wagons);
+            Locomotive loco = SpawnConsist(m, net, edge, dist, dir, line.wagons, line.kind == LineKind.Passenger);
 
             if (loco == null)
                 continue;
@@ -452,8 +452,22 @@ public class NpcTrainSpawner : MonoBehaviour
         return true;
     }
 
+    // Index des ersten Personenwagen-Typs in der Wagenliste (-1 = es gibt keinen).
+    private static int FindPassengerRecipe(TrackManager m)
+    {
+        for (int i = 0; m.wagons != null && i < m.wagons.Length; i++)
+        {
+            WagonRecipe r = m.wagons[i];
+
+            if (r.bodyPrefab == null ? r.placeholder == WagonKind.Passenger : r.bodyPrefab.GetComponentInChildren<PassengerCoach>(true) != null)
+                return i;
+        }
+
+        return -1;
+    }
+
     // Baut Lok und Wagen an dieser Stelle auf und koppelt sie. Alle Fahrzeuge gelten als Computer-Zug.
-    private Locomotive SpawnConsist(TrackManager m, TrackNetwork net, int edgeId, float dist, int dir, int wagonCount)
+    private Locomotive SpawnConsist(TrackManager m, TrackNetwork net, int edgeId, float dist, int dir, int wagonCount, bool passengerLine = false)
     {
         if (m.locomotives == null || m.locomotives.Length == 0)
             return null;
@@ -472,8 +486,18 @@ public class NpcTrainSpawner : MonoBehaviour
         {
             int wr = Random.Range(0, m.wagons.Length);
 
-            // Keine Tender als Ladewagen.
-            if (m.wagons[wr].bodyPrefab == null && m.wagons[wr].placeholder != WagonKind.Hopper)
+            if (passengerLine)
+            {
+                // Personenlinie: Personenwagen nehmen (Platzhalter-Art Passenger oder Prefab mit PassengerCoach).
+                int pw = FindPassengerRecipe(m);
+
+                if (pw >= 0)
+                    wr = pw;
+            }
+            // Keine Tender und keine Personenwagen als Ladewagen.
+            else if (m.wagons[wr].bodyPrefab == null && m.wagons[wr].placeholder != WagonKind.Hopper)
+                wr = 0;
+            else if (m.wagons[wr].bodyPrefab != null && m.wagons[wr].bodyPrefab.GetComponentInChildren<PassengerCoach>(true) != null)
                 wr = 0;
 
             Wagon w = m.SpawnWagon(edgeId, dist, dir, wr);

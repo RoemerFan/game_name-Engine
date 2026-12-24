@@ -48,7 +48,11 @@ MonoBehaviour:
   medium: 3
   direction: 0
   cableSize: 1
+  plugScale: 1
+  plugOffset: {x: 0, y: 0, z: 0}
+  hidePlugVisual: 0
   maxFlowPerSecond: 5
+  shaftAnyAngle: 0
 --- !u!135 &8889875876404815301
 SphereCollider:
   m_ObjectHideFlags: 0
@@ -81,7 +85,7 @@ GameObject:
   - component: {fileID: 6263911544880823036}
   - component: {fileID: 2471806566832181764}
   - component: {fileID: 3052143778857281335}
-  - component: {fileID: 1019644189156709806}
+  - component: {fileID: 1086613658787428289}
   m_Layer: 0
   m_Name: Halogen Spotlight
   m_TagString: Untagged
@@ -119,7 +123,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e32ec4b0f4d4ce4458a3a6f29d819149, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  categoryId: 
   category: 1
+  displayName: 
 --- !u!114 &3052143778857281335
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -146,7 +152,7 @@ MonoBehaviour:
   lightRange: 8
   lightCullDistance: 25
   maxActiveLights: 8
---- !u!114 &1019644189156709806
+--- !u!114 &1086613658787428289
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -155,17 +161,14 @@ MonoBehaviour:
   m_GameObject: {fileID: 8012817655259181164}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 4f50a63bfd656bb4994352aaf4e75d33, type: 3}
+  m_Script: {fileID: 11500000, guid: 88d76d49c7de01349bb1e49559bcb5c5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  socket: {fileID: 0}
-  lampPort: {fileID: 3216992195528992794}
-  showCable: 1
-  cableRadius: 0.008
-  cableColor: {r: 0.95, g: 0.75, b: 0.1, a: 1}
-  stubLength: 0.05
-  sagPerMeter: 0.06
-  maxSag: 0.5
+  surface: 2
+  allowOnMachines: 1
+  minUpNormal: -1
+  alignToSurface: 1
+  mountAxis: {x: 0, y: 0, z: 1}
 --- !u!1001 &2067765878303419832
 PrefabInstance:
   m_ObjectHideFlags: 0

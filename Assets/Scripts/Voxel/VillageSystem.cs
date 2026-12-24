@@ -71,6 +71,7 @@ public class VillagePart
     public int variant;       // Zufallszahl fuer die Prefab-Auswahl
     public string good;       // nur bei Minen (PartMine): welche Ware dort gefoerdert wird
     public bool groundPrepared;   // nur bei Minen: Boden wurde schon eingeebnet
+    public Vector3 trackDir;      // nur Bahnsteig: Richtung (Welt) vom Bahnsteig zum Gleis
     public bool ownHeight;        // Teil steht auf eigener Hoehe (pos.y) statt auf dem Dorfniveau (Minen-Haltestelle)
 }
 
@@ -2345,6 +2346,8 @@ public class VillageSystem : MonoBehaviour
         platform.size = new Vector2(platLen, 3.4f);
         platform.yaw = alongYaw;
         platform.pos = ToWorld(plan, new Vector2(platX, 0f));
+        platform.trackDir = ToWorld(plan, new Vector2(trackX, 0f)) - platform.pos;   // Gleis liegt bei trackX
+        platform.trackDir.y = 0f;
         lay.extras.Add(platform);
 
         VillagePart bed = new VillagePart();
@@ -2859,6 +2862,7 @@ public class VillageSystem : MonoBehaviour
         platform.yaw = yaw;
         platform.pos = new Vector3(platC.x, y, platC.z);
         platform.ownHeight = true;
+        platform.trackDir = side;   // Gleis liegt auf dieser Seite des Bahnsteigs
         plan.parts.Add(platform);
 
         VillagePart bed = new VillagePart();
@@ -3418,7 +3422,7 @@ public class VillageSystem : MonoBehaviour
         else if (part.type == PartBoard)
             go = StationBoard.Create(plan.id, plan.name);
         else if (part.type == PartPlatform)
-            go = BuildPlatform(part);
+            go = BuildPlatform(part, plan);
         else if (part.type == PartRailBed)
             go = new GameObject("RailBed");
         else if (part.type == PartMine)
@@ -3669,7 +3673,7 @@ public class VillageSystem : MonoBehaviour
     }
 
     // Bahnsteig (Platzhalter): niedrige Kante aus hellem Beton, Oberflaeche etwas ueber dem Boden.
-    GameObject BuildPlatform(VillagePart part)
+    GameObject BuildPlatform(VillagePart part, VillagePlan plan = null)
     {
         GameObject holder = new GameObject("Platform");
 
@@ -3696,6 +3700,25 @@ public class VillageSystem : MonoBehaviour
             post.transform.localScale = new Vector3(0.15f, 2.5f, 0.15f);
             post.transform.localPosition = new Vector3(i * roof.transform.localScale.x * 0.45f, 1.65f, 0f);
             SetColor(post, new Color(0.25f, 0.25f, 0.27f));
+        }
+
+        // Wartende Fahrgaeste und Ein-/Aussteigen: dieser Bahnsteig ist zugleich die Haltestelle fuer Personenwagen.
+        PassengerStop stop = holder.AddComponent<PassengerStop>();
+        stop.stopName = plan != null ? plan.name : "Haltestelle";
+        stop.buildVisual = false;                 // Platte und Dach baut das Dorfsystem selbst
+        stop.lengthAlongX = true;
+        stop.platformLength = part.size.x;
+        stop.platformWidth = part.size.y;
+        stop.platformHeight = 0.4f;
+
+        // Richtung zum Gleis (Welt) in den Raum des Bahnsteigs umrechnen (er wird um part.yaw gedreht).
+        Vector3 dir = part.trackDir;
+
+        if (dir.sqrMagnitude > 0.0001f)
+        {
+            Vector3 local = Quaternion.Inverse(Quaternion.Euler(0f, part.yaw, 0f)) * dir;
+            local.y = 0f;
+            stop.trackLocalDir = local.normalized;
         }
 
         return holder;

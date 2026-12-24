@@ -1,3 +1,5 @@
+#if UNITY_EDITOR
+// Schutz: Liegt diese Datei versehentlich ausserhalb eines Editor-Ordners, wird sie beim Build trotzdem ignoriert.
 using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
@@ -287,3 +289,4 @@ public static class ScriptSorter
         AssetDatabase.CreateFolder(parent, Path.GetFileName(path));
     }
 }
+#endif

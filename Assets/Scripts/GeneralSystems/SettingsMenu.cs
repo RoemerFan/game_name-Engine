@@ -33,7 +33,13 @@ public class SettingsMenu : MonoBehaviour
 
     private static bool isOpen;
 
+    [Header("Aussehen")]
+    [Tooltip("Hintergrundfarbe des Menues. Der Alpha-Wert (A) bestimmt die Deckkraft: 255 = undurchsichtig, 0 = unsichtbar.")]
+    [SerializeField] private Color backgroundColor = new Color(0.1f, 0.1f, 0.12f, 0.92f);
+
     private GUIStyle windowStyle;
+    private Texture2D backgroundTexture;
+    private Color backgroundBuilt;
     private GUIStyle titleStyle;
     private GUIStyle labelStyle;
     private GUIStyle buttonStyle;
@@ -215,8 +221,8 @@ public class SettingsMenu : MonoBehaviour
         float scale = builtForScale;
 
         // Fenster in der Mitte; so breit wie noetig, aber nie breiter als der Bildschirm.
-        float width = Mathf.Min(Screen.width - 20f, ((page == 3 || page == 4) ? 820f : 700f) * scale);
-        float height = Mathf.Min(Screen.height - 20f, 560f * scale);
+        float width = Mathf.Min(Screen.width - 20f, ((page == 3 || page == 4 || page == 6) ? 820f : 700f) * scale);
+        float height = Mathf.Min(Screen.height - 20f, (page == 6 ? 800f : 600f) * scale);
 
         Rect area = new Rect(
             (Screen.width - width) * 0.5f,
@@ -224,6 +230,21 @@ public class SettingsMenu : MonoBehaviour
             width,
             height);
 
+        // Hintergrund aus der einstellbaren Farbe (Textur wird nur neu gebaut, wenn sich die Farbe aendert).
+        if (backgroundTexture == null || backgroundBuilt != backgroundColor)
+        {
+            if (backgroundTexture == null)
+            {
+                backgroundTexture = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+                backgroundTexture.hideFlags = HideFlags.HideAndDontSave;
+            }
+
+            backgroundTexture.SetPixel(0, 0, backgroundColor);
+            backgroundTexture.Apply();
+            backgroundBuilt = backgroundColor;
+        }
+
+        windowStyle.normal.background = backgroundTexture;
         GUI.Box(area, GUIContent.none, windowStyle);
 
         contentWidth = area.width - 32f * scale;
@@ -694,8 +715,13 @@ public class SettingsMenu : MonoBehaviour
             GUILayout.EndHorizontal();
         }
 
+        // Hinweistext: Breite und Hoehe fest berechnen, sonst schneidet die Bildlauf-Ansicht die letzte Zeile ab.
         GUILayout.Space(6f);
-        GUILayout.Label(Loc.T("keys.note"), smallStyle);
+        GUIContent noteContent = new GUIContent(Loc.T("keys.note"));
+        float noteWidth = Mathf.Max(100f, inner);
+        GUILayout.Label(noteContent, smallStyle, GUILayout.Width(noteWidth),
+                        GUILayout.Height(smallStyle.CalcHeight(noteContent, noteWidth) + 12f * builtForScale));
+        GUILayout.Space(10f * builtForScale);
 
         GUILayout.EndScrollView();
 
@@ -1012,6 +1038,11 @@ public class SettingsMenu : MonoBehaviour
         if (MenuNav.Toggle(page == 3, Loc.T("keys.page"), buttonStyle) && page != 3)
             page = 3;
 
+        // Zweite Reihe der Reiter.
+        GUILayout.EndHorizontal();
+        GUILayout.Space(4f);
+        GUILayout.BeginHorizontal();
+
         if (MenuNav.Toggle(page == 4, Loc.T("loc.page"), buttonStyle) && page != 4)
         {
             page = 4;
@@ -1021,8 +1052,25 @@ public class SettingsMenu : MonoBehaviour
         if (MenuNav.Toggle(page == 5, Loc.T("gfx.page"), buttonStyle) && page != 5)
             page = 5;
 
+        if (MenuNav.Toggle(page == 6, Loc.T("tutorial.page"), buttonStyle) && page != 6)
+        {
+            page = 6;
+            TutorialViewer.Open();
+        }
+
         GUILayout.EndHorizontal();
         GUILayout.Space(10f);
+
+        if (page == 6)
+        {
+            TutorialViewer.Draw(labelStyle, buttonStyle);
+            GUILayout.Space(6f);
+
+            if (MenuNav.Button(Loc.T("settings.close"), buttonStyle))
+                Close();
+
+            return;
+        }
 
         if (page == 5)
         {
@@ -1148,6 +1196,36 @@ public class SettingsMenu : MonoBehaviour
         GUI.contentColor = oldColor;
 
         GUILayout.Space(10f);
+
+        // ----- Tageszeit -----
+        // Nur der Host (oder Einzelspieler) bestimmt die Zeit; Mitspieler bekommen sie vom Host.
+        SkyController sky = SkyController.Instance;
+
+        if (sky != null)
+        {
+            float tod = sky.TimeOfDay;
+            int th = Mathf.FloorToInt(tod) % 24;
+            int tm = Mathf.FloorToInt((tod - Mathf.Floor(tod)) * 60f);
+
+            GUILayout.Label(Loc.T("settings.time", th.ToString("00") + ":" + tm.ToString("00")), labelStyle);
+
+            bool canSet = !NetSync.IsClient;
+            bool wasEnabled = GUI.enabled;
+            GUI.enabled = wasEnabled && canSet;
+
+            float newTod = MenuNav.Slider(tod, 0f, 24f, 0.25f, GUILayout.Height(28f));
+
+            // Nur uebernehmen, wenn der Regler bewegt wurde (die Zeit laeuft sonst von selbst weiter).
+            if (canSet && Mathf.Abs(newTod - tod) > 0.001f)
+                sky.TimeOfDay = Mathf.Round(newTod * 60f) / 60f;
+
+            GUI.enabled = wasEnabled;
+
+            if (!canSet)
+                GUILayout.Label(Loc.T("settings.time.host"), smallStyle);
+
+            GUILayout.Space(10f);
+        }
 
         // ----- Automatisch speichern beim Zurueckkehren ins Hauptmenue -----
         bool autoSaveMenu = GameSettings.AutoSaveOnMenu;

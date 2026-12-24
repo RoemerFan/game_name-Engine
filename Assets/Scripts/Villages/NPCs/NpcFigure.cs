@@ -74,6 +74,7 @@ public class NpcFigure : MonoBehaviour
     private Transform visual;
     private Quaternion restRotation;
     private Vector3 visualBase;
+    private Vector3 visualBaseStanding;
     private float phase;
     private float nextWorkCheck;
     private string greetKey = "npc.greet.1";
@@ -140,6 +141,22 @@ public class NpcFigure : MonoBehaviour
             f.ShowLegsOnly();
 
         return f;
+    }
+
+    // Setzt oder loest die Sitzhaltung zur Laufzeit (z. B. Spieler auf einem Waggonsitz).
+    // Der Ursprung der Figur ist dann die Sitzflaeche.
+    public void SetSeated(bool value)
+    {
+        if (seated == value)
+            return;
+
+        seated = value;
+
+        if (visual != null)
+        {
+            visualBase = visualBaseStanding + (value ? Vector3.down * sitDrop : Vector3.zero);
+            visual.localPosition = visualBase;
+        }
     }
 
     // Nur die Beine sichtbar, der Rest wirft weiterhin Schatten (eigene Figur in der Ich-Perspektive).
@@ -257,6 +274,7 @@ public class NpcFigure : MonoBehaviour
             visual.localPosition = new Vector3(0f, -sitDrop, 0f);
 
         visualBase = visual.localPosition;
+        visualBaseStanding = seated ? visualBase + Vector3.up * sitDrop : visualBase;
         phase = Random.value * 6.28f;
     }
 

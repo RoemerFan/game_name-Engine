@@ -52,6 +52,11 @@ public class VoxelDigger : MonoBehaviour
     [Tooltip("Radius der ausgegrabenen Kugel in Metern.")]
     [SerializeField] private float digRadius = 0.45f;
 
+    [Tooltip("Mindestgroesse der Grabkugel im Verhaeltnis zur Zellgroesse der Voxel-Welt. Ist die Kugel kleiner als eine Zelle, " +
+             "aendert sich das Gelaende oft gar nicht und springt dann ploetzlich. 0.75 = Radius mindestens 3/4 Zelle " +
+             "(bei Cell Size 1 also 0,75 m; bei Cell Size 0,5 aendert sich nichts). 0 = aus.")]
+    [SerializeField] private float minRadiusInCells = 0.75f;
+
     [Tooltip("Abbau-Tempo. 1 = Hand, groesser = schneller (spaeter Werkzeuge).")]
     [SerializeField] private float digSpeed = 1f;
 
@@ -74,7 +79,19 @@ public class VoxelDigger : MonoBehaviour
     // Werkzeug in der Hand (oder null = blosse Hand) und die damit geltenden Werte.
     private DigTool tool;
     private float CurReach { get { return reach + (tool != null ? tool.reachBonus : 0f); } }
-    private float CurRadius { get { return digRadius * (tool != null ? tool.radiusMultiplier : 1f); } }
+    private float CurRadius
+    {
+        get
+        {
+            float r = digRadius * (tool != null ? tool.radiusMultiplier : 1f);
+
+            // Nie kleiner als ein Teil einer Gitterzelle (sonst "faellt" die Kugel zwischen die Gitterpunkte).
+            if (world != null && minRadiusInCells > 0f)
+                r = Mathf.Max(r, world.cellSize * minRadiusInCells);
+
+            return r;
+        }
+    }
 
     // Anvisierte Stelle
     private bool hasTarget;

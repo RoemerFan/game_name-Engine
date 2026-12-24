@@ -58,10 +58,35 @@ public class RemotePlayer : MonoBehaviour
     }
 
     // Neue Position vom Netzwerk.
-    public void SetTarget(Vector3 feet, float yaw)
+    // Eigenes Gehtempo des Spielers (vom Besitzer mitgeschickt; < 0 = unbekannt, dann aus der Bewegung geschaetzt).
+    private float ownSpeed = -1f;
+
+    // Sitzt dieser Mitspieler gerade (Waggonsitz)? Wird vom Besitzer mitgeschickt.
+    public bool Seated { get; private set; }
+
+    // Ist irgendein sitzender Mitspieler in dieser Naehe (Meter) dieser Weltposition? (Sitz besetzt?)
+    public static bool SeatedNear(Vector3 position, float radius)
     {
+        foreach (RemotePlayer p in all.Values)
+        {
+            if (p != null && p.Seated && (p.transform.position - position).sqrMagnitude < radius * radius)
+                return true;
+        }
+
+        return false;
+    }
+
+    public void SetTarget(Vector3 feet, float yaw, float ownWalkSpeed = -1f, bool seated = false)
+    {
+        Seated = seated;
+
+        // Sitzend ist der Ursprung der Figur die Sitzflaeche (Fuesse + Huefthoehe).
+        if (seated)
+            feet += Vector3.up * CoachSeat.HipHeight;
+
         targetFeet = feet;
         targetYaw = yaw;
+        ownSpeed = ownWalkSpeed;
 
         if (!hasTarget)
         {
@@ -87,7 +112,8 @@ public class RemotePlayer : MonoBehaviour
         {
             Vector3 d = transform.position - before;
             d.y = 0f;
-            float speed = d.magnitude / Time.deltaTime;
+            float speed = Seated ? 0f : ownSpeed >= 0f ? ownSpeed : d.magnitude / Time.deltaTime;
+            figure.SetSeated(Seated);
             smoothSpeed = Mathf.Lerp(smoothSpeed, speed, 1f - Mathf.Exp(-10f * Time.deltaTime));
 
             figure.walking = smoothSpeed > 0.5f;

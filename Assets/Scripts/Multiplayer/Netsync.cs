@@ -30,7 +30,7 @@ public enum NetMode
 // am Router freigeben, oder ihr nutzt ein VPN (z. B. Tailscale, ZeroTier).
 public class NetSync : MonoBehaviour
 {
-    public const int ProtocolVersion = 13;
+    public const int ProtocolVersion = 15;
     public const int MaxPlayers = 4;
 
     // Nachrichtentypen
@@ -793,7 +793,17 @@ public class NetSync : MonoBehaviour
                 TrainTender tender = car != null ? car.GetComponentInChildren<TrainTender>(true) : null;
 
                 if (tender != null)
+                {
                     tender.Add(c.amount);
+                }
+                else
+                {
+                    // Kein Tender: Fluessigkeitswagen (WagonTank). Negative Menge = Abfuellen.
+                    WagonTank tank = car != null ? car.GetComponentInChildren<WagonTank>(true) : null;
+
+                    if (tank != null)
+                        tank.Add(c.amount);
+                }
 
                 break;
             }
@@ -1753,6 +1763,8 @@ public class NetSync : MonoBehaviour
 
     // ---------- Spieler-Figuren ----------
 
+    private FirstPersonController localWalker;
+
     private byte[] BuildPlayerState(int id)
     {
         VoxelWorld world = VoxelWorld.Instance;
@@ -1779,6 +1791,13 @@ public class NetSync : MonoBehaviour
             w.Write(id);
             NetIO.Write(w, feet);
             w.Write(p.eulerAngles.y);
+
+            // Eigenes Gehtempo (fuer die Beinbewegung bei den anderen; Mitfahren im Zug zaehlt nicht).
+            if (localWalker == null || localWalker.gameObject != p.gameObject)
+                localWalker = p.GetComponent<FirstPersonController>();
+
+            w.Write(localWalker != null ? localWalker.OwnSpeed : -1f);
+            w.Write((byte)(localWalker != null && localWalker.Seated ? 1 : 0));
             w.Flush();
             return ms.ToArray();
         }
@@ -1791,6 +1810,8 @@ public class NetSync : MonoBehaviour
         int id;
         Vector3 feet;
         float yaw;
+        float ownSpeed = -1f;
+        bool seated = false;
 
         using (MemoryStream ms = new MemoryStream(payload))
         using (BinaryReader r = new BinaryReader(ms))
@@ -1798,6 +1819,12 @@ public class NetSync : MonoBehaviour
             id = r.ReadInt32();
             feet = NetIO.ReadVector3(r);
             yaw = r.ReadSingle();
+
+            if (ms.Position + 4 <= ms.Length)
+                ownSpeed = r.ReadSingle();
+
+            if (ms.Position + 1 <= ms.Length)
+                seated = r.ReadByte() != 0;
         }
 
         if (fromPeer)
@@ -1811,7 +1838,7 @@ public class NetSync : MonoBehaviour
         if (!names.TryGetValue(id, out name))
             return;
 
-        EnsureAvatar(id, name).SetTarget(feet, yaw);
+        EnsureAvatar(id, name).SetTarget(feet, yaw, ownSpeed, seated);
     }
 
     private static byte[] RewritePlayerState(byte[] payload, int id)

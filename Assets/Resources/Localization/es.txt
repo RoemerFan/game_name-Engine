@@ -720,3 +720,23 @@ work.nostaff=Aún no hay empleados.
 work.mood=Satisfacción {0} %
 work.fire=Despedir
 npc.role.hauler=Porteador
+
+# ---------- Neu importiert (2026-12-20) ----------
+settings.time=Hora del día: {0}
+settings.time.host=Solo el anfitrión puede cambiar la hora del día.
+coach.seat.sit=Sentarse
+coach.seat.stand=Levantarse
+coach.seat.taken=Asiento ocupado
+coach.door.open=Abrir puerta
+coach.door.close=Cerrar puerta
+coach.door.locked=Puerta bloqueada (tren en marcha)
+npc.role.passenger=Pasajero
+tank.tap.open=Abrir grifo de vaciado
+tank.tap.close=Cerrar grifo de vaciado
+
+# ---------- Neu importiert (2026-12-24) ----------
+tutorial.page=Tutorial
+tutorial.empty=Aún no hay páginas de tutorial.
+tutorial.prev=Atrás
+tutorial.next=Siguiente
+tutorial.counter=Página {0} / {1}

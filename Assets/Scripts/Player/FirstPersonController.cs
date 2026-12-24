@@ -48,6 +48,75 @@ public class FirstPersonController : MonoBehaviour
     private Vector3 velocity;
     private float cameraPitch;
     private bool grounded;
+
+    // Tempo (m/s), mit dem der Spieler SELBST geht (Eingabe), ohne Mitnahme durch Zug, Aufzug oder Band.
+    // Daran haengt die Beinbewegung der Figur: Wer nur mitfaehrt, bewegt die Beine nicht.
+    public float OwnSpeed { get; private set; }
+
+    private void OnDisable()
+    {
+        OwnSpeed = 0f;
+    }
+
+    // ---------- Sitzen (siehe CoachSeat) ----------
+
+    // Sitzt der Spieler gerade? Dann laeuft nur das Umschauen, die Bewegung ist gesperrt.
+    public bool Seated { get; private set; }
+
+    private Transform seatOldParent;
+    private Vector3 seatPivotOffset;
+
+    // Setzt den Spieler auf einen Sitz: Die Fuesse kommen an "targetFeet" (Weltposition), der Spieler wird an "anchor"
+    // (z. B. der Sitz im Waggon) gehaengt und faehrt so mit. Blickrichtung = Richtung des Ankers.
+    public void Sit(Transform anchor, Vector3 targetFeet)
+    {
+        if (Seated || anchor == null)
+            return;
+
+        if (controller == null)
+            controller = GetComponent<CharacterController>();
+
+        Vector3 feetNow = controller != null
+            ? transform.TransformPoint(controller.center) - Vector3.up * (controller.height * 0.5f * transform.lossyScale.y)
+            : transform.position;
+
+        seatPivotOffset = transform.position - feetNow;
+        climbing = false;
+        velocity = Vector3.zero;
+        pushVelocity = Vector3.zero;
+        OwnSpeed = 0f;
+
+        if (controller != null)
+            controller.enabled = false;
+
+        seatOldParent = transform.parent;
+        transform.SetParent(anchor, true);
+        transform.position = targetFeet + seatPivotOffset;
+
+        Vector3 fwd = anchor.forward;
+        fwd.y = 0f;
+
+        if (fwd.sqrMagnitude > 0.001f)
+            transform.rotation = Quaternion.LookRotation(fwd, Vector3.up);
+
+        Seated = true;
+    }
+
+    // Steht auf und stellt die Fuesse an "standFeet" (Weltposition).
+    public void Stand(Vector3 standFeet)
+    {
+        if (!Seated)
+            return;
+
+        transform.SetParent(seatOldParent, true);
+        transform.position = standFeet + seatPivotOffset;
+        velocity = Vector3.zero;
+
+        if (controller != null)
+            controller.enabled = true;
+
+        Seated = false;
+    }
     private float coyoteTimer;
     private float jumpBufferTimer;
 
@@ -70,7 +139,11 @@ public class FirstPersonController : MonoBehaviour
     void Update()
     {
         LookAround();
-        MovePlayer();
+
+        if (!Seated)
+            MovePlayer();
+        else
+            OwnSpeed = 0f;
 
         if (Input.GetKeyDown(KeyCode.Escape))
         {
@@ -244,6 +317,10 @@ public class FirstPersonController : MonoBehaviour
 
         // WICHTIG: Nur EINE Bewegung pro Bild (waagerecht + senkrecht zusammen). Bei zwei
         // getrennten Move-Aufrufen meldet isGrounded oft "false", und der Sprung geht verloren.
+        Vector3 ownMove = move * moveSpeed * speedMultiplier;
+        ownMove.y = 0f;
+        OwnSpeed = grounded ? ownMove.magnitude : 0f;
+
         controller.Move((move * moveSpeed * speedMultiplier + velocity) * dt);
 
         grounded = controller.isGrounded;

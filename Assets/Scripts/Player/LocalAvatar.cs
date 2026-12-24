@@ -37,6 +37,8 @@ public class LocalAvatar : MonoBehaviour
         DontDestroyOnLoad(go);   // bleibt beim Szenenwechsel (Menue -> Spiel) erhalten
     }
 
+    private FirstPersonController ownController;
+
     private void LateUpdate()
     {
         VoxelWorld world = VoxelWorld.Instance;
@@ -76,6 +78,26 @@ public class LocalAvatar : MonoBehaviour
             v.y = 0f;
             speed = v.magnitude;
             grounded = controller.isGrounded;
+        }
+
+        // Beine nach der EIGENEN Gehbewegung des Spielers: Mitfahren (Zug, Aufzug, Band) zaehlt nicht.
+        if (ownController == null || ownController.gameObject != p.gameObject)
+            ownController = p.GetComponent<FirstPersonController>();
+
+        if (ownController != null)
+        {
+            speed = ownController.OwnSpeed;
+            grounded = true;
+        }
+
+        // Sitzt der Spieler (Waggonsitz)? Dann sitzt auch die Figur: Ursprung = Sitzflaeche, keine Gehbewegung.
+        bool seatedNow = ownController != null && ownController.Seated;
+        figure.SetSeated(seatedNow);
+
+        if (seatedNow)
+        {
+            feet += Vector3.up * CoachSeat.HipHeight;
+            speed = 0f;
         }
 
         Quaternion yaw = Quaternion.Euler(0f, p.eulerAngles.y, 0f);

@@ -446,6 +446,113 @@ public static class TrainPlaceholders
         return root;
     }
 
+    // Personenwagen (Platzhalter): 2,2 m breit, 6,4 m lang. Je Seite eine Tuer in der Mitte (aufschwingend nach aussen),
+    // davor eine kleine Treppe, an den Waenden je 6 Sitzplaetze (Baenke, Blick zum Gang), Dach und Stirnwaende.
+    // Boden-Oberkante y = 0,5 (wie beim Gueterwagen). Eigene Modelle: Prefab mit Wagon + PassengerCoach, CoachSeat, CoachDoor.
+    private static GameObject BuildPassengerWagon(GameObject root, Wagon wagon)
+    {
+        Transform t = root.transform;
+
+        wagon.wheelBase = 4f;
+        wagon.frontClearance = 1.2f;
+        wagon.rearClearance = 1.2f;
+        wagon.riderOffset = new Vector3(0f, 1.4f, 0f);
+        wagon.riderHalfExtents = new Vector3(1.1f, 1.4f, 3.0f);
+        wagon.emptyMassTons = 10f;
+
+        // Boden, Waende (mit Tuerluecke in der Mitte), Stirnwaende, Dach.
+        Prim(PrimitiveType.Cube, "Boden", t, new Vector3(0f, 0.45f, 0f), Vector3.zero, new Vector3(2.2f, 0.1f, 6.4f), grey, true);
+
+        for (int side = -1; side <= 1; side += 2)
+        {
+            float x = side * 1.05f;
+            string n = side < 0 ? "L" : "R";
+
+            Prim(PrimitiveType.Cube, "WandHinten" + n, t, new Vector3(x, 1.45f, -1.85f), Vector3.zero, new Vector3(0.08f, 1.9f, 2.7f), blue, true);
+            Prim(PrimitiveType.Cube, "WandVorne" + n, t, new Vector3(x, 1.45f, 1.85f), Vector3.zero, new Vector3(0.08f, 1.9f, 2.7f), blue, true);
+            Prim(PrimitiveType.Cube, "Sturz" + n, t, new Vector3(x, 2.2f, 0f), Vector3.zero, new Vector3(0.08f, 0.4f, 1f), blue, true);
+        }
+
+        Prim(PrimitiveType.Cube, "StirnHinten", t, new Vector3(0f, 1.45f, -3.16f), Vector3.zero, new Vector3(2.2f, 1.9f, 0.08f), blue, true);
+        Prim(PrimitiveType.Cube, "StirnVorne", t, new Vector3(0f, 1.45f, 3.16f), Vector3.zero, new Vector3(2.2f, 1.9f, 0.08f), blue, true);
+        Prim(PrimitiveType.Cube, "Dach", t, new Vector3(0f, 2.45f, 0f), Vector3.zero, new Vector3(2.3f, 0.1f, 6.5f), grey, true);
+
+        // Raeder (nur Optik), drehen sich mit.
+        float[] wheelZ = { -2f, -1.4f, 1.4f, 2f };
+
+        for (int i = 0; i < wheelZ.Length; i++)
+        {
+            SpinWheel("RadL" + i, t, new Vector3(-0.55f, 0.3f, wheelZ[i]), -1f, 0f);
+            SpinWheel("RadR" + i, t, new Vector3(0.55f, 0.3f, wheelZ[i]), 1f, 0f);
+        }
+
+        root.AddComponent<TrainWheels>();
+
+        // Sitze: je Seite 6 (z = +-1,0 / 1,7 / 2,4). Sitzflaeche 0,9 m ueber der Schiene, Becken-Punkt 0,1 m darueber.
+        float[] seatZ = { -2.4f, -1.7f, -1.0f, 1.0f, 1.7f, 2.4f };
+
+        for (int side = -1; side <= 1; side += 2)
+        {
+            for (int i = 0; i < seatZ.Length; i++)
+            {
+                float x = side * 0.72f;
+                GameObject bench = Prim(PrimitiveType.Cube, "Sitz" + (side < 0 ? "L" : "R") + i, t,
+                                        new Vector3(x, 0.7f, seatZ[i]), Vector3.zero, new Vector3(0.45f, 0.4f, 0.6f), brown, true);
+
+                GameObject sit = new GameObject("SitzPunkt");
+                sit.transform.SetParent(bench.transform, false);
+                sit.transform.position = t.TransformPoint(new Vector3(x, 1.0f, seatZ[i]));
+
+                // Blick zum Gang: linke Seite nach +X, rechte nach -X.
+                sit.transform.rotation = t.rotation * Quaternion.Euler(0f, side < 0 ? 90f : -90f, 0f);
+
+                CoachSeat seat = bench.AddComponent<CoachSeat>();
+                seat.sitPoint = sit.transform;
+            }
+        }
+
+        // Tueren und Treppen (jeweils auf einem zunaechst inaktiven Objekt aufgebaut, damit die Felder vor Awake gesetzt sind).
+        for (int side = -1; side <= 1; side += 2)
+        {
+            float x = side * 1.05f;
+            string n = side < 0 ? "L" : "R";
+
+            GameObject hinge = new GameObject("TuerGelenk" + n);
+            hinge.transform.SetParent(t, false);
+            hinge.transform.localPosition = new Vector3(x, 1.25f, 0.5f);
+
+            GameObject leaf = Prim(PrimitiveType.Cube, "Tuer" + n, t, new Vector3(x, 1.25f, 0f), Vector3.zero, new Vector3(0.06f, 1.5f, 1f), orange, true);
+            leaf.SetActive(false);
+
+            CoachDoor door = leaf.AddComponent<CoachDoor>();
+            door.leaf = leaf.transform;
+            door.style = CoachDoor.DoorStyle.Hinged;
+            door.hingePoint = hinge.transform;
+            door.hingeAxis = Vector3.up;
+            door.openAngle = side < 0 ? 95f : -95f;   // nach aussen aufschwingen
+            leaf.SetActive(true);
+
+            GameObject stairs = new GameObject("Treppe" + n);
+            stairs.SetActive(false);
+            stairs.transform.SetParent(t, false);
+            stairs.transform.localPosition = new Vector3(side * 1.65f, 0f, -0.05f);
+            stairs.transform.localRotation = Quaternion.Euler(0f, side < 0 ? 90f : -90f, 0f);
+
+            CoachStairs cs = stairs.AddComponent<CoachStairs>();
+            cs.steps = 2;
+            cs.totalHeight = 0.5f;
+            cs.stepDepth = 0.3f;
+            cs.width = 0.9f;
+            stairs.SetActive(true);
+        }
+
+        // Zuletzt: findet Sitze und Tueren in den Kindern.
+        root.AddComponent<PassengerCoach>();
+
+        wagon.RefreshParts();
+        return root;
+    }
+
     // Offener Gueterwagen mit Bodenklappe (Platzhalter).
     // Maasse: Laenge 6,4 m (z = -3,2 ... 3,2), Boden-Oberkante y = 0,5, Waende bis y = 1,3.
     // In der Mitte liegt die Bodenklappe (1 x 1 m): Die Platte hat ihr Gelenk bei z = -0,5 und kippt
@@ -456,6 +563,9 @@ public static class TrainPlaceholders
         Transform t = root.transform;
 
         Wagon wagon = root.AddComponent<Wagon>();
+
+        if (kind == WagonKind.Passenger)
+            return BuildPassengerWagon(root, wagon);
 
         if (kind == WagonKind.TenderCoal || kind == WagonKind.TenderDiesel || kind == WagonKind.TenderElectric)
             return BuildTenderWagon(root, wagon, kind);
