@@ -7,6 +7,12 @@ using UnityEngine;
 //   - Kurven:  Verlauf der letzten Minute (Last/Erzeugung und Frequenz)
 //              sowie die letzten Ereignisse (Lastabwurf, Blackout, Sicherungen ...)
 // Alle Groessen folgen der Einstellung "Textgroesse".
+//
+// Bedienung mit der Maus: Taste F4 (einstellbar) gibt die Maus frei. Dann kannst du
+//   - jedes Netz auf- und zuklappen (Standard: alle zugeklappt),
+//   - Netze umbenennen (Stift-Knopf; der Name wird auf diesem PC gespeichert),
+//   - mit dem Mausrad scrollen, wenn es viele Netze gibt.
+// F4 oder Esc beendet die Bedienung wieder.
 public class PowerGridMonitor : MonoBehaviour
 {
     public KeyCode toggleKey = KeyCode.F3;
@@ -29,10 +35,118 @@ public class PowerGridMonitor : MonoBehaviour
     private static readonly Color dangerColor = new Color(1f, 0.35f, 0.3f);
     private static readonly Color idleColor = new Color(0.75f, 0.75f, 0.75f);
 
+    // Ist die Anzeige gerade mit der Maus bedienbar? (Auch noch im Bild, in dem sie beendet wurde, damit Esc nicht
+    // zugleich das Menue oeffnet.)
+    public static bool Interactive { get { return interactive || Time.frameCount == exitedFrame; } }
+
+    private static bool interactive;
+    private static int exitedFrame = -10;
+
+    private FirstPersonController frozen;
+    private Vector2 scroll;
+    private readonly System.Collections.Generic.HashSet<string> expanded = new System.Collections.Generic.HashSet<string>();
+    private string renamingKey;
+    private string renameBuffer = "";
+
     private void Update()
     {
         if (GameInput.Pressed(GameAction.Monitor, toggleKey))
+        {
             mode = (Mode)(((int)mode + 1) % 3);
+
+            if (mode == Mode.Hidden)
+                SetInteractive(false);
+        }
+
+        if (GameInput.Pressed(GameAction.MonitorEdit, KeyCode.F4))
+        {
+            if (interactive)
+            {
+                SetInteractive(false);
+            }
+            else
+            {
+                if (mode == Mode.Hidden)
+                    mode = Mode.Compact;
+
+                SetInteractive(true);
+            }
+        }
+        else if (interactive && GUIUtility.keyboardControl == 0 &&
+                 (GameInput.Pressed(GameAction.Pause, KeyCode.Escape) || GameInput.Pressed(GameAction.Back)))
+        {
+            SetInteractive(false);
+        }
+
+        // Mit dem rechten Stick des Controllers scrollen.
+        if (interactive)
+            scroll.y -= GameInput.RightStickY() * 600f * Time.unscaledDeltaTime;
+    }
+
+    private void SetInteractive(bool on)
+    {
+        if (on == interactive)
+            return;
+
+        interactive = on;
+
+        if (on)
+        {
+            frozen = FindObjectOfType<FirstPersonController>();
+
+            if (frozen != null)
+                frozen.enabled = false;
+
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+        else
+        {
+            exitedFrame = Time.frameCount;
+            CommitRename();
+
+            if (frozen != null)
+                frozen.enabled = true;
+
+            frozen = null;
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+        }
+    }
+
+    private void OnDisable()
+    {
+        SetInteractive(false);
+    }
+
+    // ---------- Namen ----------
+
+    private static string NamePref(string key)
+    {
+        return "PowerGridName." + key;
+    }
+
+    private static string CustomName(string key)
+    {
+        return string.IsNullOrEmpty(key) ? "" : PlayerPrefs.GetString(NamePref(key), "");
+    }
+
+    private void CommitRename()
+    {
+        if (renamingKey == null)
+            return;
+
+        string text = renameBuffer == null ? "" : renameBuffer.Trim();
+
+        if (text.Length > 30)
+            text = text.Substring(0, 30);
+
+        if (text.Length == 0)
+            PlayerPrefs.DeleteKey(NamePref(renamingKey));
+        else
+            PlayerPrefs.SetString(NamePref(renamingKey), text);
+
+        renamingKey = null;
     }
 
     // Stile passend zur Textgroesse bauen.
@@ -84,8 +198,17 @@ public class PowerGridMonitor : MonoBehaviour
         GUILayout.BeginVertical(panelStyle);
 
         GUILayout.Label(Loc.T("grid.hud.title", GameInput.Hint(GameAction.Monitor, toggleKey)), titleStyle);
+        GUILayout.Label(
+            interactive
+                ? Loc.T("grid.hud.editing", GameInput.Hint(GameAction.MonitorEdit, KeyCode.F4))
+                : Loc.T("grid.hud.edit", GameInput.Hint(GameAction.MonitorEdit, KeyCode.F4)),
+            smallStyle);
 
         System.Collections.Generic.IList<PowerGrid.GridInfo> infos = PowerGrid.Infos;
+
+        // Liste scrollbar machen, wenn sie hoeher wird als der Bildschirm.
+        float maxHeight = Mathf.Max(100f, Screen.height - 20f - 90f * scale);
+        scroll = GUILayout.BeginScrollView(scroll, false, false, GUILayout.MaxHeight(maxHeight));
 
         if (infos.Count == 0)
             GUILayout.Label(Loc.T("grid.hud.none"), textStyle);
@@ -93,14 +216,72 @@ public class PowerGridMonitor : MonoBehaviour
         for (int i = 0; i < infos.Count; i++)
         {
             PowerGrid.GridInfo info = infos[i];
+            string key = info.key;
+            bool open = expanded.Contains(key);
 
-            // Name und Zustand, farbig nach Zustand.
+            string custom = CustomName(key);
+            string name = custom.Length > 0 ? custom : Loc.T("grid.hud.defaultname", i + 1);
+
             headerStyle.normal.textColor = StatusColor(info.statusKey);
 
             GUILayout.Space(4f * scale);
-            GUILayout.Label(
-                Loc.T("grid.hud.net", i + 1, StatusText(info.statusKey)),
-                headerStyle);
+            GUILayout.BeginHorizontal();
+
+            // Auf-/Zuklappen (nur mit freier Maus bedienbar).
+            string arrow = open ? "v" : ">";
+
+            if (interactive)
+            {
+                if (GUILayout.Button(arrow, GUILayout.Width(26f * scale)))
+                {
+                    if (open)
+                        expanded.Remove(key);
+                    else
+                        expanded.Add(key);
+
+                    open = !open;
+                }
+            }
+
+            if (interactive && renamingKey == key)
+            {
+                GUI.SetNextControlName("GridRename");
+                renameBuffer = GUILayout.TextField(renameBuffer, 30, GUILayout.ExpandWidth(true));
+
+                if (Event.current.type == EventType.KeyDown &&
+                    (Event.current.keyCode == KeyCode.Return || Event.current.keyCode == KeyCode.KeypadEnter))
+                {
+                    CommitRename();
+                    Event.current.Use();
+                }
+
+                if (GUILayout.Button(Loc.T("grid.hud.ok"), GUILayout.Width(44f * scale)))
+                    CommitRename();
+            }
+            else
+            {
+                // Zugeklappt: Name, Zustand und Leistung in einer Zeile. Aufgeklappt: nur Name und Zustand.
+                string line = open
+                    ? Loc.T("grid.hud.netnamed", name, StatusText(info.statusKey))
+                    : Loc.T("grid.hud.netline", name, StatusText(info.statusKey),
+                        info.capacity.ToString("F1"), info.demand.ToString("F1"));
+
+                GUILayout.Label(line, headerStyle);
+
+                if (interactive && GUILayout.Button("Aa", GUILayout.Width(30f * scale)))
+                {
+                    CommitRename();
+                    renamingKey = key;
+                    renameBuffer = custom;
+                    GUI.FocusControl("GridRename");
+                }
+            }
+
+            GUILayout.EndHorizontal();
+
+            // Zugeklappt: fertig. Im Beobachtungsmodus (keine Maus) bleiben ohnehin alle zu, das spart Platz.
+            if (!open)
+                continue;
 
             GUILayout.Label(
                 Loc.T("grid.hud.values",
@@ -140,6 +321,7 @@ public class PowerGridMonitor : MonoBehaviour
         if (mode == Mode.Full)
             DrawEvents(scale);
 
+        GUILayout.EndScrollView();
         GUILayout.EndVertical();
         GUILayout.EndArea();
     }

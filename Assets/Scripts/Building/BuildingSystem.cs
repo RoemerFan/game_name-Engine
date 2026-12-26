@@ -19,7 +19,7 @@ public class BuildingSystem : MonoBehaviour
     public float gridTerrainOffset = 0.12f;
     public float gridLineWidth = 0.025f;
     public Color gridColor = new Color(0.2f, 0.8f, 1f, 0.65f);
-    public KeyCode gridAnchorKey = KeyCode.T;
+    [HideInInspector] public KeyCode gridAnchorKey = KeyCode.C;   // wird nicht mehr benutzt: Standard steht in GameInput (T ist jetzt das Tutorial)
     public Color anchoredGridColor = new Color(1f, 0.6f, 0.1f, 0.75f);
 
     [Header("References")]
@@ -1992,7 +1992,7 @@ public class BuildingSystem : MonoBehaviour
     // ausrichten. Auf etwas anderes schauen = zurueck zum Weltgitter.
     void HandleGridAnchorSelection()
     {
-        if (!gridEnabled || !GameInput.Pressed(GameAction.GridAnchor, gridAnchorKey))
+        if (!gridEnabled || !GameInput.Pressed(GameAction.GridAnchor, GameInput.DefaultKey(GameAction.GridAnchor)))
             return;
 
         Ray ray = playerCamera.ScreenPointToRay(

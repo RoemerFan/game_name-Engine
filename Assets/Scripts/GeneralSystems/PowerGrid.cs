@@ -212,6 +212,7 @@ public class PowerGrid : MonoBehaviour
         public const int Size = 120;
 
         public int id;
+        public string key = "";   // stabiler Schluessel (Lage des Geraets am weitesten links/hinten), bleibt ueber Sitzungen gleich
         public string statusKey = "";
         public int producers;
         public int consumers;
@@ -333,6 +334,36 @@ public class PowerGrid : MonoBehaviour
         return id;
     }
 
+    // Stabile Kennung eines Netzes ueber Spielsitzungen hinweg: gerundete Lage des Geraets mit der kleinsten (x, z, y).
+    // (Die Instanz-ID aendert sich bei jedem Start, diese Lage nicht. Wird das Netz so umgebaut, dass sich das
+    //  "kleinste" Geraet aendert, verliert es seinen Namen.)
+    private static string IslandKey(Island g)
+    {
+        bool found = false;
+        int bx = 0, bz = 0, by = 0;
+
+        foreach (Device d in g.devices)
+        {
+            if (d.component == null)
+                continue;
+
+            Vector3 p = d.component.transform.position;
+            int x = Mathf.RoundToInt(p.x * 2f);
+            int z = Mathf.RoundToInt(p.z * 2f);
+            int y = Mathf.RoundToInt(p.y * 2f);
+
+            if (!found || x < bx || (x == bx && (z < bz || (z == bz && y < by))))
+            {
+                found = true;
+                bx = x;
+                bz = z;
+                by = y;
+            }
+        }
+
+        return found ? bx + "_" + bz + "_" + by : "";
+    }
+
     // Aktualisiert die Liste fuer die Anzeige und speichert regelmaessig Messpunkte.
     private void UpdateInfos(float dt)
     {
@@ -361,6 +392,7 @@ public class PowerGrid : MonoBehaviour
                 infoById[id] = info;
             }
 
+            info.key = IslandKey(g);
             info.statusKey = g.status;
             info.producers = g.producerCount;
             info.consumers = g.consumerCount;

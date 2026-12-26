@@ -108,7 +108,8 @@ public class Pipe : MonoBehaviour
     // waagerechter Strecke haengt sie 8 cm durch. "maxSag" begrenzt das (in Metern).
     public void Build(
         Port a, Port b, float radius, float stubLength, Color color,
-        float bendStrength = 0.4f, float sagPerMeter = 0f, float maxSag = 1.5f)
+        float bendStrength = 0.4f, float sagPerMeter = 0f, float maxSag = 1.5f,
+        Transform[] via = null, bool avoidObstacles = false)
     {
         PortA = a;
         PortB = b;
@@ -121,7 +122,13 @@ public class Pipe : MonoBehaviour
 
         List<Vector3> path = shaft
             ? BuildShaftPath(a, b, radius)
-            : BuildPath(a, b, stubLength, bendStrength, sagPerMeter, maxSag, radius);
+            : (via != null && via.Length > 0
+                ? BuildViaPath(a, b, stubLength, via)
+                : BuildPath(a, b, stubLength, bendStrength, sagPerMeter, maxSag, radius));
+
+        // Optional: Hindernissen (Zug, Maschinen, Boden) ausweichen, statt hindurchzulaufen.
+        if (avoidObstacles && !shaft)
+            path = AvoidObstacles(path, radius);
 
         PathPoints = path.ToArray();
         TubeRadius = radius;
@@ -475,8 +482,8 @@ public class Pipe : MonoBehaviour
         Port a, Port b, float stubLength, float bendStrength,
         float sagPerMeter, float maxSag, float radius)
     {
-        Vector3 start = a.transform.position;
-        Vector3 end = b.transform.position;
+        Vector3 start = a.CablePoint;
+        Vector3 end = b.CablePoint;
 
         // Richtung, in die jeder Port zeigt (blaue Z-Achse).
         Vector3 dirA = a.transform.forward;
@@ -518,6 +525,140 @@ public class Pipe : MonoBehaviour
 
         AddPoint(path, end);
         return path;
+    }
+
+    // Weg ueber feste Wegpunkte (Kind-Objekte, die du selbst platzierst): weiche Kurve durch Port, Wegpunkte, Port.
+    private static List<Vector3> BuildViaPath(Port a, Port b, float stubLength, Transform[] via)
+    {
+        List<Vector3> ctrl = new List<Vector3>();
+        ctrl.Add(a.CablePoint);
+        ctrl.Add(a.CablePoint + a.transform.forward * stubLength);
+
+        for (int i = 0; i < via.Length; i++)
+        {
+            if (via[i] != null)
+                ctrl.Add(via[i].position);
+        }
+
+        ctrl.Add(b.CablePoint + b.transform.forward * stubLength);
+        ctrl.Add(b.CablePoint);
+
+        // Catmull-Rom-Kurve durch alle Punkte.
+        List<Vector3> path = new List<Vector3>();
+        AddPoint(path, ctrl[0]);
+
+        for (int i = 0; i < ctrl.Count - 1; i++)
+        {
+            Vector3 p0 = ctrl[Mathf.Max(0, i - 1)];
+            Vector3 p1 = ctrl[i];
+            Vector3 p2 = ctrl[i + 1];
+            Vector3 p3 = ctrl[Mathf.Min(ctrl.Count - 1, i + 2)];
+
+            int steps = Mathf.Clamp(Mathf.CeilToInt(Vector3.Distance(p1, p2) * 10f), 2, 16);
+
+            for (int k = 1; k <= steps; k++)
+            {
+                float t = (float)k / steps;
+                float t2 = t * t;
+                float t3 = t2 * t;
+
+                Vector3 pt = 0.5f * ((2f * p1) + (-p0 + p2) * t + (2f * p0 - 5f * p1 + 4f * p2 - p3) * t2 + (-p0 + 3f * p1 - 3f * p2 + p3) * t3);
+                AddPoint(path, pt);
+            }
+        }
+
+        return path;
+    }
+
+    // Schiebt die Leitung aus festen Hindernissen heraus (Zugkoerper, Maschinen, Boden) und glaettet sie dabei:
+    // wie ein Seil, das sich um die Kante legt. Spieler zaehlen nicht. Die ersten und letzten Zentimeter bleiben am Port.
+    // Grenzen: Es werden nur Collider beruecksichtigt, die Unity fuer Durchdringung berechnen kann
+    // (Box, Kugel, Kapsel, konvexe Mesh-Collider); bei sehr tiefen Hindernissen kann die Leitung auf der falschen Seite landen.
+    private static List<Vector3> AvoidObstacles(List<Vector3> original, float radius)
+    {
+        if (original.Count < 3)
+            return original;
+
+        // Dichter machen (hoechstens 5 cm zwischen den Punkten).
+        List<Vector3> p = new List<Vector3>();
+        p.Add(original[0]);
+
+        for (int i = 1; i < original.Count; i++)
+        {
+            Vector3 from = original[i - 1];
+            Vector3 to = original[i];
+            int n = Mathf.Max(1, Mathf.CeilToInt(Vector3.Distance(from, to) / 0.05f));
+
+            for (int k = 1; k <= n; k++)
+                p.Add(Vector3.Lerp(from, to, (float)k / n));
+        }
+
+        GameObject probeObject = new GameObject("CableProbe");
+        probeObject.hideFlags = HideFlags.HideAndDontSave;
+        probeObject.transform.position = new Vector3(0f, -10000f, 0f);
+        SphereCollider probe = probeObject.AddComponent<SphereCollider>();
+        probe.radius = radius + 0.008f;
+
+        Vector3 startPoint = p[0];
+        Vector3 endPoint = p[p.Count - 1];
+        const float holdNearPort = 0.12f;
+
+        for (int iteration = 0; iteration < 14; iteration++)
+        {
+            // Glaetten (nicht in der letzten Runde, damit das Ergebnis frei von Hindernissen endet).
+            if (iteration < 13)
+            {
+                Vector3[] copy = p.ToArray();
+
+                for (int i = 1; i < p.Count - 1; i++)
+                    p[i] = Vector3.Lerp(copy[i], (copy[i - 1] + copy[i + 1]) * 0.5f, 0.35f);
+            }
+
+            for (int i = 1; i < p.Count - 1; i++)
+            {
+                if ((p[i] - startPoint).sqrMagnitude < holdNearPort * holdNearPort ||
+                    (p[i] - endPoint).sqrMagnitude < holdNearPort * holdNearPort)
+                    continue;
+
+                Collider[] hits = Physics.OverlapSphere(p[i], probe.radius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+
+                for (int h = 0; h < hits.Length; h++)
+                {
+                    Collider other = hits[h];
+
+                    if (other == null || other == probe || other is CharacterController ||
+                        other.GetComponentInParent<FirstPersonController>() != null ||
+                        other.GetComponentInParent<RemotePlayer>() != null)
+                        continue;
+
+                    Vector3 direction;
+                    float distance;
+
+                    if (Physics.ComputePenetration(
+                            probe, p[i], Quaternion.identity,
+                            other, other.transform.position, other.transform.rotation,
+                            out direction, out distance))
+                    {
+                        p[i] += direction * (distance + 0.003f);
+                    }
+                }
+            }
+        }
+
+        Object.Destroy(probeObject);
+
+        // Auf ungefaehr 3 cm Abstand ausduennen, damit das Rohr nicht unnoetig viele Ringe bekommt.
+        List<Vector3> result = new List<Vector3>();
+        AddPoint(result, p[0]);
+
+        for (int i = 1; i < p.Count - 1; i++)
+        {
+            if ((p[i] - result[result.Count - 1]).sqrMagnitude >= 0.03f * 0.03f)
+                AddPoint(result, p[i]);
+        }
+
+        AddPoint(result, p[p.Count - 1]);
+        return result;
     }
 
     // Senkt einen Punkt der Kurve nach unten ab. In der Mitte (t = 0.5) ist die

@@ -1440,8 +1440,12 @@ public class NetSync : MonoBehaviour
 
         if (!clientConnection.Alive)
         {
+            bool ready0 = ready;
             Disconnect(false);
-            ShowMessage(Loc.T("net.error.lost"));
+
+            // Den letzten bekannten Stand der Welt sichern, damit der Spielabend nicht verloren ist.
+            bool backedUp = ready0 && SaveSystem.SaveBackup();
+            ShowMessage(Loc.T(backedUp ? "net.error.lost.backup" : "net.error.lost"));
             return;
         }
 

@@ -33,6 +33,11 @@ public class AutoWire : MonoBehaviour, ISaveable
     [SerializeField, Min(0.001f)] private float cableRadius = 0.008f;
     [SerializeField] private Color cableColor = new Color(0.95f, 0.75f, 0.1f);
     [SerializeField, Min(0f)] private float stubLength = 0.1f;
+    [Tooltip("Optional: Wegpunkte (leere Kind-Objekte, die du selbst platzierst), durch die das Kabel nacheinander laeuft. " +
+             "Damit legst du fest, wie das Kabel ums Eck fuehrt, z. B. um einen Kessel herum. Leer = direkter Weg.")]
+    [SerializeField] private Transform[] cableWaypoints;
+    [Tooltip("An: Das Kabel weicht festen Hindernissen (Zugkoerper, Maschinen, Boden) aus und liegt dann auf deren Oberflaeche.")]
+    [SerializeField] private bool avoidObstacles = true;
     [Tooltip("Durchhang in Metern pro Meter Strecke.")]
     [SerializeField, Min(0f)] private float sagPerMeter = 0.06f;
     [SerializeField, Min(0f)] private float maxSag = 0.5f;
@@ -71,10 +76,34 @@ public class AutoWire : MonoBehaviour, ISaveable
         }
 
         // Kabelweg: Stummel aus dem Port heraus, dann haengt das Kabel durch.
-        Vector3 a = mine.transform.position;
-        Vector3 b = target.transform.position;
+        Vector3 a = mine.CablePoint;
+        Vector3 b = target.CablePoint;
         Vector3 a2 = a + mine.transform.forward * stubLength;
         Vector3 b2 = b + target.transform.forward * stubLength;
+
+        // Mit Wegpunkten: Linie von Port zu Wegpunkt zu Port (die Kurve im Spiel ist weicher).
+        if (cableWaypoints != null && cableWaypoints.Length > 0)
+        {
+            Gizmos.color = cableColor;
+            Gizmos.DrawLine(a, a2);
+            Vector3 last = a2;
+
+            for (int i = 0; i < cableWaypoints.Length; i++)
+            {
+                if (cableWaypoints[i] == null)
+                    continue;
+
+                Gizmos.DrawLine(last, cableWaypoints[i].position);
+                Gizmos.DrawWireSphere(cableWaypoints[i].position, 0.015f);
+                last = cableWaypoints[i].position;
+            }
+
+            Gizmos.DrawLine(last, b2);
+            Gizmos.DrawLine(b2, b);
+            DrawPlug(mine);
+            DrawPlug(target);
+            return;
+        }
 
         float distance = Vector3.Distance(a2, b2);
         float sag = Mathf.Min(maxSag, sagPerMeter * distance);
@@ -148,7 +177,7 @@ public class AutoWire : MonoBehaviour, ISaveable
         GameObject cableObject = new GameObject("AutoCable");
         cable = cableObject.AddComponent<Pipe>();
         cable.AutoOwner = this;
-        cable.Build(mine, target, cableRadius, stubLength, cableColor, 0.4f, sagPerMeter, maxSag);
+        cable.Build(mine, target, cableRadius, stubLength, cableColor, 0.4f, sagPerMeter, maxSag, cableWaypoints, avoidObstacles);
 
         // Das Kabel haengt an der Lampe: Es bewegt sich mit, wenn die Maschine versetzt wird.
         cableObject.transform.SetParent(transform, true);
@@ -160,6 +189,14 @@ public class AutoWire : MonoBehaviour, ISaveable
     {
         removedByPlayer = true;
         Unwire();
+    }
+
+    // Ist das der Lampen-Port, ueber den dieses Skript gerade automatisch verkabelt ist?
+    // (Nur wenn ein Spieler GENAU diesen Port von Hand belegt, loest sich die Auto-Verbindung.
+    //  Andere Strom-Ports im selben Prefab beruehren sie nicht.)
+    public bool UsesLampPort(Port p)
+    {
+        return p != null && wiredA == p;
     }
 
     public void SaveState(StateBag bag)

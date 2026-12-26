@@ -107,6 +107,17 @@ public class SettingsMenu : MonoBehaviour
         if (wasListening)
             return;
 
+        // Tutorial-Taste (Standard T): oeffnet das Menue direkt auf dem Tutorial-Reiter. Nicht, solange irgendwo getippt wird
+        // oder ein anderes Menue offen ist.
+        if (!isOpen && GUIUtility.keyboardControl == 0 && !BuildingSystem.IsMenuOpen && !MainMenu.IsOpen && !PowerGridMonitor.Interactive &&
+            GameInput.Pressed(GameAction.Tutorial, KeyCode.T))
+        {
+            Open();
+            page = 6;
+            TutorialViewer.Open();
+            return;
+        }
+
         bool pressed =
             GameInput.Pressed(GameAction.Pause, toggleKey) ||
             GameInput.KeyDown(alternativeKey) ||
@@ -122,7 +133,7 @@ public class SettingsMenu : MonoBehaviour
         // Nicht oeffnen, solange das Baumenue oder das Hauptmenue offen ist (sie benutzen die
         // Maus selbst). Der Mauszustand wird bewusst nicht geprueft: Im Editor gibt Esc die
         // Maus schon frei, bevor dieses Skript laeuft.
-        else if (!BuildingSystem.IsMenuOpen && !MainMenu.IsOpen)
+        else if (!BuildingSystem.IsMenuOpen && !MainMenu.IsOpen && !PowerGridMonitor.Interactive)
         {
             Open();
         }
@@ -525,6 +536,8 @@ public class SettingsMenu : MonoBehaviour
         AddHeader(l, "keys.g.misc");
         AddBind(l, "keys.f.monitor", GameAction.Monitor, 0);
         AddBind(l, "keys.f.pause", GameAction.Pause, 0);
+        AddBind(l, "keys.f.tutorial", GameAction.Tutorial, 0);
+        AddBind(l, "keys.f.monitoredit", GameAction.MonitorEdit, 0);
         AddBind(l, "keys.f.quicksave", GameAction.QuickSave, 0);
         AddBind(l, "keys.f.quickload", GameAction.QuickLoad, 0);
         AddBind(l, "keys.f.timeskip", GameAction.TimeSkip, 0);
@@ -1255,6 +1268,19 @@ public class SettingsMenu : MonoBehaviour
         }
 
         GUILayout.EndHorizontal();
+
+        GUILayout.Space(10f);
+
+        // ----- Hinweise im Spiel -----
+        bool controlHintsOn = MenuNav.Toggle(GameSettings.ShowControlHints, Loc.T("settings.hints"), buttonStyle);
+
+        if (controlHintsOn != GameSettings.ShowControlHints)
+            GameSettings.ShowControlHints = controlHintsOn;
+
+        bool machineInfoOn = MenuNav.Toggle(GameSettings.ShowMachineInfo, Loc.T("settings.machineinfo"), buttonStyle);
+
+        if (machineInfoOn != GameSettings.ShowMachineInfo)
+            GameSettings.ShowMachineInfo = machineInfoOn;
 
         GUILayout.Space(10f);
 

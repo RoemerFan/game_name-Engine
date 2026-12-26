@@ -21,7 +21,8 @@ using UnityEngine.InputSystem.Controls;
 //   RotateRight   E                  R1                 RB
 //   BuildMenu     B                  Dreieck            Y
 //   GridToggle    G                  Steuerkreuz links  Steuerkreuz links
-//   GridAnchor    T                  Steuerkreuz rechts Steuerkreuz rechts
+//   GridAnchor    C                  Steuerkreuz rechts Steuerkreuz rechts
+//   Tutorial      T                  -                  -
 //   PipeMode      L                  Steuerkreuz oben   Steuerkreuz oben
 //   Remove        X                  Steuerkreuz unten  Steuerkreuz unten
 //   Pause         Esc / F10          Options            Menu
@@ -73,7 +74,9 @@ public enum GameAction
     Pause,
     Monitor,
     Confirm,
-    Back
+    Back,
+    Tutorial,           // Tutorial oeffnen (neu hinten angehaengt, damit gespeicherte Belegungen gueltig bleiben)
+    MonitorEdit         // Netzanzeige (F3) mit der Maus bedienen
 }
 
 // Knoepfe des Controllers (fuer die Belegung in den Einstellungen).
@@ -195,7 +198,9 @@ public static class GameInput
             case GameAction.RotateRight: return KeyCode.E;
             case GameAction.BuildMenu: return KeyCode.B;
             case GameAction.GridToggle: return KeyCode.G;
-            case GameAction.GridAnchor: return KeyCode.T;
+            case GameAction.GridAnchor: return KeyCode.C;
+            case GameAction.Tutorial: return KeyCode.T;
+            case GameAction.MonitorEdit: return KeyCode.F4;
             case GameAction.PipeMode: return KeyCode.L;
             case GameAction.Remove: return KeyCode.X;
             case GameAction.TrackTool: return KeyCode.K;
@@ -724,6 +729,32 @@ public static class GameInput
         }
 
         return action.ToString();
+    }
+
+    // Ist gerade ein Controller angeschlossen?
+    public static bool GamepadConnected
+    {
+        get
+        {
+#if ENABLE_INPUT_SYSTEM
+            return Gamepad.current != null;
+#else
+            return false;
+#endif
+        }
+    }
+
+    // Name des angeschlossenen Controllers (leer, wenn keiner da ist).
+    public static string GamepadName
+    {
+        get
+        {
+#if ENABLE_INPUT_SYSTEM
+            if (Gamepad.current != null)
+                return string.IsNullOrEmpty(Gamepad.current.displayName) ? Gamepad.current.name : Gamepad.current.displayName;
+#endif
+            return "";
+        }
     }
 
     // Name des Controller-Knopfs fuer die Tabelle in den Einstellungen: Ist ein Controller

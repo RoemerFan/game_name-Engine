@@ -15,4 +15,7 @@ MonoBehaviour:
   cellSize: 2
   floorHeight: 3
   wallThickness: 0.25
-  modules: []
+  defaultFit: 3
+  defaultAutoCenter: 0
+  modules:
+  - {fileID: 477612940154740588, guid: 3f65ae2958b6c2b4a9fa74a3c5de5f2f, type: 3}

@@ -420,6 +420,50 @@ public class VegetationSystem : MonoBehaviour, ISaveable
 
     public void MarkFelled(int id) { felled.Add(id); }
 
+    // Steht ein (noch nicht gefaellter) Baum naeher als "radius" (Meter, waagerecht) an "pos"? Wird z. B. vom Gleisbau benutzt,
+    // damit keine Gleise durch Baeume gebaut werden. Gibt die Stelle des Baums zurueck.
+    // Es zaehlen die Baeume der geladenen Flecken (also alle in der Naehe des Spielers).
+    public bool TreeNear(Vector3 pos, float radius, out Vector3 treePos)
+    {
+        treePos = Vector3.zero;
+
+        int x0 = Mathf.FloorToInt((pos.x - radius - 1f) / patchSize);
+        int x1 = Mathf.FloorToInt((pos.x + radius + 1f) / patchSize);
+        int z0 = Mathf.FloorToInt((pos.z - radius - 1f) / patchSize);
+        int z1 = Mathf.FloorToInt((pos.z + radius + 1f) / patchSize);
+
+        for (int pz = z0; pz <= z1; pz++)
+        {
+            for (int px = x0; px <= x1; px++)
+            {
+                Patch patch;
+
+                if (!patches.TryGetValue(Key(px, pz), out patch))
+                    continue;
+
+                for (int i = 0; i < patch.treeInst.Count; i++)
+                {
+                    TreeInst t = patch.treeInst[i];
+
+                    if (felled.Contains(t.id))
+                        continue;
+
+                    float dx = t.pos.x - pos.x;
+                    float dz = t.pos.z - pos.z;
+                    float r = radius + 0.25f * t.scale;   // Stammdicke
+
+                    if (dx * dx + dz * dz < r * r)
+                    {
+                        treePos = t.pos;
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
     // Ein Baum faellt: aus der gesammelten Zeichnung nehmen und das Objekt selbst mit Modell versehen (es kippt um).
     public void BeginFall(FellableTree tree)
     {

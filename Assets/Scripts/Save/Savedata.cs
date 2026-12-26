@@ -159,6 +159,7 @@ public class ItemRecord
 public class SaveFileData
 {
     public int version;
+    public string gameVersion;   // Spielversion (Application.version), mit der gespeichert wurde (nur zur Info/Fehlersuche)
     public string savedAt;
     public float playSeconds;
 

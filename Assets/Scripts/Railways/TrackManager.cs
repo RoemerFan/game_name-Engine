@@ -158,6 +158,14 @@ public class TrackManager : MonoBehaviour
     [Header("Gelaende unter den Gleisen")]
     [Tooltip("Halbe Breite des eingeebneten Streifens (Meter).")]
     public float bedHalfWidth = 1.3f;
+
+    [Tooltip("An: Gleise lassen sich nicht durch Baeume bauen (erst mit der Axt faellen).")]
+    public bool blockTreesOnTrack = true;
+
+    [Tooltip("So nah (Meter, seitlich der Gleismitte) darf kein Baumstamm am Gleis stehen.")]
+    public float treeClearance = 1.6f;
+
+    private VegetationSystem vegetation;
     [Tooltip("So weich geht das Bett seitlich in das alte Gelaende ueber (Meter).")]
     public float bedBlend = 1.2f;
     [Tooltip("Laenge der einzelnen Einebnungs-Abschnitte (Meter). Kleiner = glatter, aber mehr Operationen.")]
@@ -852,7 +860,44 @@ public class TrackManager : MonoBehaviour
             }
         }
 
+        // Baeume im Weg: erst faellen.
+        Vector3 treeSpot;
+
+        if (TreeOnCurve(plan.curve, out treeSpot))
+        {
+            error = "track.err.tree";
+            plan.valid = false;
+            plan.hasProblem = true;
+            plan.problem = treeSpot;
+            plan.error = error;
+            return plan;
+        }
+
         return plan;
+    }
+
+    // Steht ein Baum auf dem Gleisstueck (Kurve)? Gibt die Stelle des Baums zurueck.
+    private bool TreeOnCurve(TrackEdge curve, out Vector3 spot)
+    {
+        spot = Vector3.zero;
+
+        if (!blockTreesOnTrack || curve == null || curve.pts == null)
+            return false;
+
+        if (vegetation == null)
+            vegetation = FindObjectOfType<VegetationSystem>();
+
+        if (vegetation == null)
+            return false;
+
+        for (int i = 0; i < curve.pts.Length; i += 2)
+        {
+            if (vegetation.TreeNear(curve.pts[i], treeClearance, out spot))
+                return true;
+        }
+
+        // Letzter Punkt immer mitpruefen.
+        return vegetation.TreeNear(curve.pts[curve.pts.Length - 1], treeClearance, out spot);
     }
 
     // Teilt das Gleis an der Stelle und gibt den neuen Punkt zurueck.

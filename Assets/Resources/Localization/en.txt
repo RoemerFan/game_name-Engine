@@ -740,3 +740,38 @@ tutorial.empty=No tutorial pages yet.
 tutorial.prev=Back
 tutorial.next=Next
 tutorial.counter=Page {0} / {1}
+
+# ---------- Neu importiert (2026-12-26) ----------
+track.err.tree=A tree is in the way – chop it down first
+
+# ---------- Neu importiert (2026-12-26) ----------
+menu.version=Version {0}
+save.error.newer=This save is from a newer game version ({0}). Please update the game.
+save.slot.backup=Backup after connection loss
+net.error.lost.backup=Connection to the host lost. The last known state was saved as "Backup" (Saves).
+settings.hints=Show control hints in game
+settings.machineinfo=Show info texts at machines
+keys.f.tutorial=Tutorial
+hint.menu=Menu: {0}
+hint.tutorial=Tutorial: {0}
+hint.controller=Controller connected: {0}
+
+# ---------- Neu importiert (2026-12-26) ----------
+grid.hud.defaultname=Grid {0}
+grid.hud.netnamed={0}: {1}
+grid.hud.netline={0}: {1}   ({2} / {3} kW)
+grid.hud.edit=[{0}] Mouse mode: collapse, rename, scroll
+grid.hud.editing=Mouse active: [{0}] or Esc to leave
+grid.hud.ok=OK
+keys.f.monitoredit=Operate grid display (mouse)
+newworld.title=New world
+newworld.name=World name
+newworld.defaultname=My world
+newworld.seed=Seed (number or text)
+newworld.seedhint=Same seed = same landscape. A different seed generates the world anew.
+newworld.random=Random
+newworld.tutorial=View tutorial
+newworld.create=Create world
+settings.crosshair=Show crosshair
+settings.digsphere=Show digging sphere
+settings.hud=Show user interface

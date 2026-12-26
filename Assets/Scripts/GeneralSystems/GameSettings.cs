@@ -106,6 +106,26 @@ public static class GameSettings
         set { PlayerPrefs.SetInt(AutoSaveOnMenuKey, value ? 1 : 0); }
     }
 
+    // Hinweise zur Steuerung unten links im Spiel ("Menue: Esc, Tutorial: T", Controller).
+    public const bool DefaultShowControlHints = true;
+    const string ControlHintsKey = "Settings.ShowControlHints";
+
+    public static bool ShowControlHints
+    {
+        get { return PlayerPrefs.GetInt(ControlHintsKey, DefaultShowControlHints ? 1 : 0) != 0; }
+        set { PlayerPrefs.SetInt(ControlHintsKey, value ? 1 : 0); }
+    }
+
+    // Infotexte ueber Maschinen (Kessel, Batterie, Pumpe ...), wenn man sie ansieht.
+    public const bool DefaultShowMachineInfo = true;
+    const string MachineInfoKey = "Settings.ShowMachineInfo";
+
+    public static bool ShowMachineInfo
+    {
+        get { return PlayerPrefs.GetInt(MachineInfoKey, DefaultShowMachineInfo ? 1 : 0) != 0; }
+        set { PlayerPrefs.SetInt(MachineInfoKey, value ? 1 : 0); }
+    }
+
     const string FpsModeKey = "Settings.FpsMode";
 
     static int fpsMode = -1;
@@ -221,6 +241,8 @@ public static class GameSettings
         MaxFps = DefaultMaxFps;
         FpsMode = DefaultFpsMode;
         AutoSaveOnMenu = DefaultAutoSaveOnMenu;
+        ShowControlHints = DefaultShowControlHints;
+        ShowMachineInfo = DefaultShowMachineInfo;
         TextScale = DefaultTextScale;
         Language = "de";
     }
@@ -297,6 +319,10 @@ public static class GameSettings
     // Box ueber einem Punkt im Raum ("screen" = Ergebnis von WorldToScreenPoint).
     public static void DrawBoxAbove(Vector3 screen, string text)
     {
+        // Im Menue abschaltbar (Einstellungen > Infotexte bei Maschinen).
+        if (!ShowMachineInfo)
+            return;
+
         EnsureStyles();
         DrawBox(text, leftBox, screen.x, Screen.height - screen.y, 0.5f, 1f);
     }

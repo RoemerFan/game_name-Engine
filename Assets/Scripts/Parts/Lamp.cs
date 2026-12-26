@@ -57,7 +57,9 @@ public class Lamp : MonoBehaviour, IPowerConsumer
              "Am einfachsten: in jedem Lampen-Prefab denselben Wert lassen.")]
     [SerializeField, Min(0)] private int maxActiveLights = 8;
 
-    private float supply = 1f;       // vom Netz gemeldet (0 bis 1)
+    private float supply;           // vom Netz gemeldet (0 bis 1); anfangs 0, damit eine Lampe ohne Strom nie kurz aufleuchtet
+    private bool wasOn;              // Schalterstellung im letzten Bild (zum Erkennen des Einschaltens)
+    private int switchedOnFrame = -10;
     private float level;             // aktuelle Helligkeit (0 bis 1), weich nachgefuehrt
     private float flickerSeed;
     private bool allowLight = true;  // vom Verteiler: darf echtes Licht werfen?
@@ -85,6 +87,12 @@ public class Lamp : MonoBehaviour, IPowerConsumer
 
     public void SetSupply(float fraction)
     {
+        // Direkt nach dem Einschalten kennt das Netz die neue Last noch nicht: Es meldet fuer eine Lampe, die vorher
+        // aus war (Bedarf 0), "voll versorgt". Dieser alte Wert wird ignoriert, sonst leuchtet die Lampe kurz auf,
+        // obwohl gar kein Strom da ist.
+        if (Time.frameCount <= switchedOnFrame)
+            return;
+
         supply = Mathf.Clamp01(fraction);
     }
 
@@ -104,6 +112,8 @@ public class Lamp : MonoBehaviour, IPowerConsumer
         // (eigene Materialkopie, aendert nicht das Asset).
         if (lampRenderer != null)
             lampRenderer.material.EnableKeyword("_EMISSION");
+
+        wasOn = IsOn;
 
         // Anfangs aus; die Lampe blendet beim Start weich auf.
         level = 0f;
@@ -127,6 +137,17 @@ public class Lamp : MonoBehaviour, IPowerConsumer
     private void Update()
     {
         float dt = Time.deltaTime;
+
+        // Einschalten erkennen: Der Versorgungswert ist von "aus" veraltet und wird erst vom naechsten Netz-Durchlauf neu gesetzt.
+        bool on = IsOn;
+
+        if (on && !wasOn)
+        {
+            supply = 0f;
+            switchedOnFrame = Time.frameCount;
+        }
+
+        wasOn = on;
 
         // Helligkeit weich dem Ziel nachfuehren.
         level = Mathf.MoveTowards(level, TargetLevel, dt / fadeSeconds);

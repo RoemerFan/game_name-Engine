@@ -2868,6 +2868,21 @@ public class VoxelWorld : MonoBehaviour
                 int y0 = Mathf.Max(2, Mathf.FloorToInt((Mathf.Min(baseY, natural) - 2f) / cellSize));
                 int y1 = Mathf.Min(PY - 1, Mathf.CeilToInt((Mathf.Max(baseY + 3f, natural) + 1f) / cellSize));
 
+                // Material der obersten festen Stelle VOR dem Einebnen merken: Liegt die Maschine auf Stein, Sand, Erz usw.,
+                // soll der Boden dort nicht zu Gras werden (nur echte Grasflaechen bekommen Gras).
+                byte topMaterial = (byte)BlockType.Grass;
+
+                for (int yy = PY - 1; yy >= 2; yy--)
+                {
+                    if (col.d[b + yy * ChunkCells] > 0f)
+                    {
+                        topMaterial = col.m[b + yy * ChunkCells];
+                        break;
+                    }
+                }
+
+                bool grassGround = topMaterial == (byte)BlockType.Grass || topMaterial == 0;
+
                 for (int y = y0; y <= y1; y++)
                 {
                     int index = b + y * ChunkCells;
@@ -2896,9 +2911,18 @@ public class VoxelWorld : MonoBehaviour
                     {
                         bool shallow = (t > 0.5f || old <= 0f) ? plane < grassLimit : now < grassLimit;
 
-                        col.m[index] = (byte)(shallow
-                            ? BlockType.Grass
-                            : BlockType.Dirt);
+                        if (grassGround)
+                        {
+                            col.m[index] = (byte)(shallow
+                                ? BlockType.Grass
+                                : BlockType.Dirt);
+                        }
+                        else if (old <= 0f)
+                        {
+                            // Aufgefuellt auf Stein/Sand/Erz: das Material der Umgebung uebernehmen statt Gras.
+                            col.m[index] = topMaterial;
+                        }
+                        // sonst: vorhandenes Material (Stein, Sand ...) bleibt unveraendert.
                     }
                     else if (now <= 0f)
                     {

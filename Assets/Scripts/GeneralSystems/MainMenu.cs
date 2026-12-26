@@ -55,6 +55,7 @@ public class MainMenu : MonoBehaviour
     private string portText = "7777";
 
     private GUIStyle windowStyle;
+    private GUIStyle versionStyle;
     private GUIStyle titleStyle;
     private GUIStyle labelStyle;
     private GUIStyle buttonStyle;
@@ -192,6 +193,10 @@ public class MainMenu : MonoBehaviour
         labelStyle.fontSize = Mathf.RoundToInt(18f * scale);
         labelStyle.normal.textColor = Color.white;
 
+        versionStyle = new GUIStyle(GUI.skin.label);
+        versionStyle.fontSize = Mathf.RoundToInt(14f * scale);
+        versionStyle.normal.textColor = new Color(1f, 1f, 1f, 0.6f);
+
         buttonStyle = new GUIStyle(GUI.skin.button);
         buttonStyle.fontSize = Mathf.RoundToInt(20f * scale);
         buttonStyle.fixedHeight = Mathf.RoundToInt(46f * scale);
@@ -243,6 +248,11 @@ public class MainMenu : MonoBehaviour
         }
 
         GUILayout.EndArea();
+
+        // Versionsnummer unten links (Version aus den Player Settings). Hilft bei Fehlermeldungen und Spielstaenden.
+        GUI.Label(new Rect(10f, Screen.height - 30f * scale, 400f * scale, 26f * scale),
+                  Loc.T("menu.version", Application.version), versionStyle);
+
         MenuNav.End();
     }
 

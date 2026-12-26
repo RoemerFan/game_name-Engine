@@ -161,6 +161,17 @@ public class Port : MonoBehaviour
     public PortCableSize CableSize => cableSize;
     public float PlugScale => plugScale;
     public Vector3 PlugOffset => plugOffset;
+
+    // Punkt, an dem Kabel an diesem Port beginnen: bei Strom-Ports dort, wo der Stecker sitzt (Port + Plug Offset).
+    public Vector3 CablePoint
+    {
+        get
+        {
+            return Medium == PortMedium.Power && plugOffset != Vector3.zero
+                ? transform.position + transform.rotation * plugOffset
+                : transform.position;
+        }
+    }
     public bool HidePlugVisual => hidePlugVisual;
 
     // Blendet Steckdose und Stecker per Skript aus (fuer interne Ports, die zur Laufzeit entstehen).
@@ -428,21 +439,31 @@ public class Port : MonoBehaviour
         b.Connected = a;
         ConnectionVersion++;
 
-        // Wird der Port einer automatisch verkabelten Lampe von Hand belegt, loest sich
+        // Wird der Lampen-Port einer automatisch verkabelten Lampe von Hand belegt, loest sich
         // die automatische Verbindung (die Lampe haengt dann nur noch am neuen Kabel).
+        // Andere Ports im selben Prefab (z. B. weitere Stromanschluesse der Maschine) lassen die Auto-Kabel in Ruhe.
         if (!force)
         {
-            AutoWire wa = a.GetComponentInParent<AutoWire>();
-            AutoWire wb = b.GetComponentInParent<AutoWire>();
-
-            if (wa != null)
-                wa.RemoveByPlayer();
-
-            if (wb != null && wb != wa)
-                wb.RemoveByPlayer();
+            ReleaseAutoWire(a);
+            ReleaseAutoWire(b);
         }
 
         return true;
+    }
+
+    // Loest die Auto-Verkabelung, wenn "p" der von ihr benutzte Lampen-Port ist.
+    private static void ReleaseAutoWire(Port p)
+    {
+        if (p == null)
+            return;
+
+        AutoWire[] wires = p.GetComponentsInParent<AutoWire>(true);
+
+        for (int i = 0; i < wires.Length; i++)
+        {
+            if (wires[i].UsesLampPort(p))
+                wires[i].RemoveByPlayer();
+        }
     }
 
     // Gehoeren beide Ports zur selben Maschine? Nur dann ist eine Verbindung sinnlos.

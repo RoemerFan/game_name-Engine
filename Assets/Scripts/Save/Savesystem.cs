@@ -21,14 +21,18 @@ using UnityEngine;
 //   - Spielerposition, Tageszeit, Wolken, Spielzeit
 //
 // Plaetze: 0 = Autospeicherung, 1 = Schnellspeicherung (F5 / F9),
-//          2 bis 4 = freie Plaetze (im Menue unter "Spielstaende").
+//          2 bis 4 = freie Plaetze (im Menue unter "Spielstaende"),
+//          5 = Sicherung nach einem Verbindungsabbruch (Mitspieler speichert den letzten bekannten Stand).
 //
 // Dateien liegen in Application.persistentDataPath/saves
 // (Im Editor: Menue Window > ... oder "Debug: Speicherordner zeigen" per
 // Rechtsklick auf die Komponente).
 public class SaveSystem : MonoBehaviour
 {
-    public const int SlotCount = 5;
+    public const int SlotCount = 6;
+
+    // Platz 5: Sicherung eines Mitspielers, wenn die Verbindung zum Host abgebrochen ist.
+    public const int BackupSlot = 5;
     private const int FileVersion = 1;
 
     [Header("Tasten")]
@@ -99,6 +103,7 @@ public class SaveSystem : MonoBehaviour
     {
         if (slot == 0) return Loc.T("save.slot.auto");
         if (slot == 1) return Loc.T("save.slot.quick");
+        if (slot == BackupSlot) return Loc.T("save.slot.backup");
         return Loc.T("save.slot.n", slot - 1);
     }
 
@@ -362,6 +367,17 @@ public class SaveSystem : MonoBehaviour
         return true;
     }
 
+    // Ein Mitspieler hat die Verbindung zum Host verloren: Der zuletzt bekannte Stand der Welt wird lokal gesichert
+    // (Platz "Sicherung"). Mit diesem Spielstand kann man selbst als Host weiterspielen. Aufrufen NACH dem Trennen
+    // (dann gilt man wieder als Einzelspieler und darf speichern). Gibt zurueck, ob gespeichert wurde.
+    public static bool SaveBackup()
+    {
+        if (Instance == null)
+            return false;
+
+        return Instance.DoSave(BackupSlot, true);
+    }
+
     // Fuer das Netzwerk: Zustand der Welt als Daten und Gelaende als Bytes.
     public SaveFileData CaptureData()
     {
@@ -387,6 +403,7 @@ public class SaveSystem : MonoBehaviour
     {
         SaveFileData data = new SaveFileData();
         data.version = FileVersion;
+        data.gameVersion = Application.version;
         data.savedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
         data.playSeconds = playSeconds;
         data.world = world.WorldSignature;
@@ -578,6 +595,13 @@ public class SaveSystem : MonoBehaviour
         if (data == null)
         {
             ShowMessage(Loc.T("save.error.load", "?"));
+            return false;
+        }
+
+        // Spielstand stammt aus einer neueren Spielversion: lieber nicht laden, als etwas kaputt zu machen.
+        if (data.version > FileVersion)
+        {
+            ShowMessage(Loc.T("save.error.newer", string.IsNullOrEmpty(data.gameVersion) ? "?" : data.gameVersion));
             return false;
         }
 

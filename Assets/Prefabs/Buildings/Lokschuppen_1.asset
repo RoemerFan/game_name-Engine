@@ -20,7 +20,7 @@ MonoBehaviour:
   plinth: 1
   plinthHeight: 0.45
   interiorLights: 0
-  roofType: 2
+  roofType: 0
   roofPitch: 35
   roofOverhang: 0.449
   roofThickness: 0.18
@@ -29,19 +29,35 @@ MonoBehaviour:
   cells:
   - floor: 0
     x: 0
-    z: 0
+    z: 3
     style: 0
   - floor: 0
     x: 1
-    z: 0
+    z: 3
     style: 0
   - floor: 0
     x: 2
-    z: 0
+    z: 3
     style: 0
   - floor: 0
     x: 3
-    z: 0
+    z: 3
+    style: 0
+  - floor: 0
+    x: 3
+    z: 2
+    style: 0
+  - floor: 0
+    x: 1
+    z: 2
+    style: 0
+  - floor: 0
+    x: 0
+    z: 2
+    style: 0
+  - floor: 0
+    x: 2
+    z: 2
     style: 0
   - floor: 0
     x: 0
@@ -58,118 +74,9 @@ MonoBehaviour:
   - floor: 0
     x: 3
     z: 1
-    style: 0
-  - floor: 0
-    x: 0
-    z: 2
-    style: 0
-  - floor: 0
-    x: 1
-    z: 2
-    style: 0
-  - floor: 0
-    x: 2
-    z: 2
-    style: 0
-  - floor: 0
-    x: 3
-    z: 2
-    style: 0
-  - floor: 0
-    x: 0
-    z: 3
-    style: 0
-  - floor: 0
-    x: 1
-    z: 3
-    style: 0
-  - floor: 0
-    x: 2
-    z: 3
-    style: 0
-  - floor: 0
-    x: 3
-    z: 3
     style: 0
   edges:
   - floor: 0
-    axis: 0
-    x: 0
-    z: 0
-    kind: 2
-    variant: 0
-    style: 0
-  - floor: 0
-    axis: 1
-    x: 0
-    z: 0
-    kind: 0
-    variant: 0
-    style: 0
-  - floor: 0
-    axis: 0
-    x: 1
-    z: 0
-    kind: 2
-    variant: 0
-    style: 0
-  - floor: 0
-    axis: 0
-    x: 2
-    z: 0
-    kind: 0
-    variant: 0
-    style: 0
-  - floor: 0
-    axis: 0
-    x: 3
-    z: 0
-    kind: 2
-    variant: 0
-    style: 0
-  - floor: 0
-    axis: 1
-    x: 4
-    z: 0
-    kind: 0
-    variant: 0
-    style: 0
-  - floor: 0
-    axis: 1
-    x: 0
-    z: 1
-    kind: 2
-    variant: 0
-    style: 0
-  - floor: 0
-    axis: 1
-    x: 4
-    z: 1
-    kind: 0
-    variant: 0
-    style: 0
-  - floor: 0
-    axis: 1
-    x: 0
-    z: 2
-    kind: 2
-    variant: 0
-    style: 0
-  - floor: 0
-    axis: 1
-    x: 4
-    z: 2
-    kind: 0
-    variant: 0
-    style: 0
-  - floor: 0
-    axis: 0
-    x: 0
-    z: 4
-    kind: 2
-    variant: 0
-    style: 0
-  - floor: 0
     axis: 1
     x: 0
     z: 3
@@ -178,100 +85,9 @@ MonoBehaviour:
     style: 0
   - floor: 0
     axis: 0
-    x: 1
+    x: 0
     z: 4
-    kind: 2
-    variant: 0
-    style: 0
-  - floor: 0
-    axis: 0
-    x: 2
-    z: 4
-    kind: 1
-    variant: 0
-    style: 0
-  - floor: 0
-    axis: 0
-    x: 3
-    z: 4
-    kind: 2
-    variant: 0
-    style: 0
-  - floor: 0
-    axis: 1
-    x: 4
-    z: 3
     kind: 0
     variant: 0
     style: 0
-  props:
-  - floor: 0
-    x: 2
-    z: 3
-    kind: 8
-    dir: 0
-    variant: 0
-    style: 0
-  - floor: 0
-    x: 3
-    z: 0
-    kind: 5
-    dir: 0
-    variant: 0
-    style: 0
-  - floor: 0
-    x: 2
-    z: 0
-    kind: 14
-    dir: 0
-    variant: 0
-    style: 0
-  - floor: 0
-    x: 3
-    z: 1
-    kind: 15
-    dir: 3
-    variant: 0
-    style: 0
-  - floor: 0
-    x: 0
-    z: 2
-    kind: 16
-    dir: 1
-    variant: 0
-    style: 0
-  - floor: 0
-    x: 2
-    z: 1
-    kind: 12
-    dir: 0
-    variant: 0
-    style: 0
-  - floor: 0
-    x: 2
-    z: 2
-    kind: 13
-    dir: 2
-    variant: 0
-    style: 0
-  - floor: 0
-    x: 1
-    z: 1
-    kind: 13
-    dir: 1
-    variant: 0
-    style: 0
-  - floor: 0
-    x: 1
-    z: 0
-    kind: 11
-    dir: 0
-    variant: 0
-    style: 0
-  - floor: 0
-    x: 0
-    z: 1
-    kind: 11
-    dir: 1
-    variant: 0
-    style: 0
+  props: []
