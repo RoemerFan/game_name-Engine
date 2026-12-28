@@ -3,10 +3,10 @@ name: Fortnite Shop Watcher
 on:
   schedule:
     - cron: "15 0 * * *"   # 00:15 UTC (im Winter 01:15 MEZ, im Sommer 02:15 MESZ)
-  workflow_dispatch:        # erlaubt manuellen Test-Button in GitHub
+  workflow_dispatch:
  
 permissions:
-  contents: write
+  contents: read
  
 jobs:
   check-shop:
@@ -20,18 +20,24 @@ jobs:
         with:
           python-version: "3.12"
  
+      - name: Restore last alert state
+        uses: actions/cache/restore@v4
+        id: state-cache
+        with:
+          path: last_shop_alert.txt
+          key: shop-alert-${{ github.run_id }}
+          restore-keys: |
+            shop-alert-
+ 
       - name: Run shop watcher
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: python API/Fortnite_Shop_Tracker.py
  
-      - name: Save state file if changed
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add last_shop_alert.txt
-          if ! git diff --staged --quiet; then
-            git commit -m "chore: update last_shop_alert"
-            git push
-          fi
+      - name: Save updated alert state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: last_shop_alert.txt
+          key: shop-alert-${{ github.run_id }}
  
