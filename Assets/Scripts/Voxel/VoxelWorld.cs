@@ -636,6 +636,12 @@ public class VoxelWorld : MonoBehaviour
     {
         Instance = this;
 
+        // Neue Welt aus dem Erstellungsmenue: vorgemerkten Seed uebernehmen.
+        int pendingSeed;
+
+        if (WorldSetup.TryConsumeSeed(out pendingSeed))
+            seed = pendingSeed;
+
         // Sichtweite aus den Grafik-Einstellungen uebernehmen (Menue "Grafik").
         viewRadiusChunks = GraphicsSettings.ViewRadius;
         GraphicsSettings.Changed += ApplyViewRadius;
@@ -2539,6 +2545,38 @@ public class VoxelWorld : MonoBehaviour
         return complete;
     }
 
+    // Glattes Wertrauschen (0 bis 1) fuer den Pfadrand: zwei Groessen (ca. 2,5 m und 1 m).
+    static float PathEdgeNoise(float wx, float wz)
+    {
+        return Mathf.Clamp01(ValueNoise2(wx / 2.5f, wz / 2.5f) * 0.65f + ValueNoise2(wx / 1f + 31.7f, wz / 1f + 12.3f) * 0.35f);
+    }
+
+    static float HashCell(int ix, int iz)
+    {
+        uint h = unchecked((uint)(ix * 73856093) ^ (uint)(iz * 19349663));
+        h ^= h >> 13;
+        h = unchecked(h * 1274126177u);
+        h ^= h >> 16;
+        return (h & 0xFFFF) / 65535f;
+    }
+
+    static float ValueNoise2(float x, float z)
+    {
+        int ix = Mathf.FloorToInt(x);
+        int iz = Mathf.FloorToInt(z);
+        float fx = x - ix;
+        float fz = z - iz;
+        fx = fx * fx * (3f - 2f * fx);
+        fz = fz * fz * (3f - 2f * fz);
+
+        float a = HashCell(ix, iz);
+        float b = HashCell(ix + 1, iz);
+        float c = HashCell(ix, iz + 1);
+        float d = HashCell(ix + 1, iz + 1);
+
+        return Mathf.Lerp(Mathf.Lerp(a, b, fx), Mathf.Lerp(c, d, fx), fz);
+    }
+
     // Pfad: Auf der Spur wird die oberste Gras-Schicht zu Erde, und die Oberflaeche sinkt ein kleines Stueck ein.
     // Am Rand geht beides weich zurueck. Erz, Stein und Kohle bleiben unveraendert, nur Gras wird Erde.
     void ApplyPath(Op op, Column only, ref PointBox box,
@@ -2550,7 +2588,8 @@ public class VoxelWorld : MonoBehaviour
         float halfLen = op.half.x;
         float halfWidth = op.half.y;
         float groove = op.p0;
-        float soft = Mathf.Max(op.p1, 0.05f);
+        // Der weiche Rand ist mindestens anderthalb Zellen breit (bei kleinen Zellen sonst eine harte Kante).
+        float soft = Mathf.Max(op.p1, 0.05f, cellSize * 1.5f);
 
         // So tief unter der Oberflaeche (Meter) wirkt die Rille (nimmt nach unten ab).
         const float GrooveDepth = 1.5f;
@@ -2607,9 +2646,11 @@ public class VoxelWorld : MonoBehaviour
 
                     // Material: Gras wird Erde. Die Schwelle schwankt pro Gitterpunkt zufaellig (0,2 bis 0,8), dadurch
                     // franst der Rand der Spur unregelmaessig aus statt eine gerade, harte Linie zu bilden.
-                    float edgeNoise = ((unchecked((uint)(x * 73856093) ^ (uint)(z * 19349663)) >> 4) & 0xFFFF) / 65535f;
+                    // Weiches, zusammenhaengendes Rauschen (statt Zufall pro Punkt): Der Rand franst in Flecken und Buchten aus,
+                    // nicht in einzelnen Punkten.
+                    float edgeNoise = PathEdgeNoise(x * cellSize, z * cellSize);
 
-                    if (t >= Mathf.Lerp(0.2f, 0.8f, edgeNoise) && depth < grassDepthMeters + cellSize && col.m[index] == (byte)BlockType.Grass)
+                    if (t >= Mathf.Lerp(0.08f, 0.92f, edgeNoise) && depth < grassDepthMeters + cellSize && col.m[index] == (byte)BlockType.Grass)
                     {
                         col.m[index] = (byte)BlockType.Dirt;
                         changed = true;

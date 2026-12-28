@@ -775,3 +775,42 @@ newworld.create=Crear mundo
 settings.crosshair=Mostrar mira
 settings.digsphere=Mostrar esfera de excavación
 settings.hud=Mostrar interfaz
+
+# ---------- Neu importiert (2026-12-27) ----------
+settings.worldinfo=Versión {0}   Semilla {1}   Mundo: {2}
+settings.openlogs=Abrir carpeta de registros
+
+# ---------- Neu importiert (2026-12-27) ----------
+liq.prompt.on=Encender refinería
+liq.prompt.off=Apagar refinería
+liq.status.off=Apagada
+liq.status.nopower=Sin corriente
+liq.status.nocatalyst=Falta el catalizador (lingote de hierro)
+liq.status.nocoal=Sin carbón
+liq.status.warming=Calentando
+liq.status.nocanister=Sin bidón en la salida
+liq.status.full=Bidón lleno
+liq.status.producing=Produciendo diésel
+liq.info=Refinería: {0}\nCarbón: {1}/{2}\nCatalizador: {3} %\nTemperatura: {4} °C\nConsumo: {5} kW\nCalidad: {6}
+shop.prompt=Abrir la tienda del pueblo
+shop.title=Tienda del pueblo
+shop.buy=Comprar
+shop.bought={0} comprado
+shop.error.nomoney=No hay suficiente dinero
+shop.error.noprefab=Este artículo no está configurado
+shop.error.hostonly=Solo el anfitrión puede comprar bidones
+liq.dial.prompt=Regulador de temperatura: {0} °C (nivel {1}/{2}) - siguiente nivel
+fuel.class.premium=Diésel premium
+fuel.class.standard=Diésel estándar
+fuel.class.poor=Diésel malo
+fuel.class.mixed=Mezcla diésel-gasolina
+fuel.class.petrol=Gasolina
+fuel.class.waste=Mezcla de desecho
+fuel.comp=Diésel {0} %, gasolina {1} %\nCera {2} %, alquitrán {3} %\nAzufre {4} %, agua {5} %
+fuel.tank=Combustible: {0}\nPotencia: {1} %, desgaste x{2}
+fuel.canister=Bidón: {0}/{1} l
+diesel.kind.diesel=Motor diésel
+diesel.kind.petrol=Motor de gasolina
+diesel.swap.prompt=Motor: {0} - convertir a {1}
+diesel.swap.running=El motor debe estar apagado
+diesel.swap.tankfull=Vacía primero el depósito

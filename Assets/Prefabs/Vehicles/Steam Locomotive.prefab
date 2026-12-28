@@ -6596,7 +6596,6 @@ GameObject:
   - component: {fileID: 2912759464934793327}
   - component: {fileID: 1564868069075493459}
   - component: {fileID: 587464073251685637}
-  - component: {fileID: 7340653547824972112}
   m_Layer: 0
   m_Name: Zylinder l
   m_TagString: Untagged
@@ -6671,27 +6670,6 @@ MeshRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 0
   m_AdditionalVertexStreams: {fileID: 0}
---- !u!65 &7340653547824972112
-BoxCollider:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 4911970278975716510}
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_IsTrigger: 0
-  m_ProvidesContacts: 0
-  m_Enabled: 1
-  serializedVersion: 3
-  m_Size: {x: 0.79999995, y: 3.000001, z: 0.8000003}
-  m_Center: {x: -2.7599998, y: 7.500003, z: 0.60000026}
 --- !u!1 &4915647333406153789
 GameObject:
   m_ObjectHideFlags: 0
@@ -9430,7 +9408,6 @@ GameObject:
   - component: {fileID: 502179378510436467}
   - component: {fileID: 6033205914920526432}
   - component: {fileID: 3560761987669471223}
-  - component: {fileID: 3924770336700036558}
   m_Layer: 0
   m_Name: Achskappe K r 1
   m_TagString: Untagged
@@ -9503,27 +9480,6 @@ MeshRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 0
   m_AdditionalVertexStreams: {fileID: 0}
---- !u!65 &3924770336700036558
-BoxCollider:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7028981516651497918}
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_IsTrigger: 0
-  m_ProvidesContacts: 0
-  m_Enabled: 1
-  serializedVersion: 3
-  m_Size: {x: 0.20000005, y: 1.0000004, z: 1.0000004}
-  m_Center: {x: -2.3999982, y: 5.100002, z: -3.5000012}
 --- !u!1 &7034114037310493698
 GameObject:
   m_ObjectHideFlags: 0
@@ -11084,7 +11040,6 @@ GameObject:
   - component: {fileID: 6210718100527917192}
   - component: {fileID: 7750525918122674234}
   - component: {fileID: 9039080474498854530}
-  - component: {fileID: 8791511235352663873}
   m_Layer: 0
   m_Name: Radkappe K r 2
   m_TagString: Untagged
@@ -11157,27 +11112,6 @@ MeshRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 0
   m_AdditionalVertexStreams: {fileID: 0}
---- !u!65 &8791511235352663873
-BoxCollider:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8844777567047506571}
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_IsTrigger: 0
-  m_ProvidesContacts: 0
-  m_Enabled: 1
-  serializedVersion: 3
-  m_Size: {x: 0.20000005, y: 1.0000004, z: 1.0000004}
-  m_Center: {x: -2.6, y: 9.100003, z: -3.5000012}
 --- !u!1 &8895442333836283674
 GameObject:
   m_ObjectHideFlags: 0
@@ -11670,6 +11604,8 @@ MonoBehaviour:
   cableRadius: 0.008
   cableColor: {r: 0.95, g: 0.75, b: 0.1, a: 1}
   stubLength: 0.1
+  cableWaypoints: []
+  avoidObstacles: 0
   sagPerMeter: 0.06
   maxSag: 0.5
   previewInEditor: 1
@@ -11799,35 +11735,35 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4956484526702381565, guid: 83a2028a58625794f90bc5c2ed1edc70, type: 3}
       propertyPath: m_LocalPosition.x
-      value: -0.664
+      value: -0.685
       objectReference: {fileID: 0}
     - target: {fileID: 4956484526702381565, guid: 83a2028a58625794f90bc5c2ed1edc70, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -0.117
+      value: 0.322
       objectReference: {fileID: 0}
     - target: {fileID: 4956484526702381565, guid: 83a2028a58625794f90bc5c2ed1edc70, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 3.06
+      value: 3.384
       objectReference: {fileID: 0}
     - target: {fileID: 4956484526702381565, guid: 83a2028a58625794f90bc5c2ed1edc70, type: 3}
       propertyPath: m_LocalRotation.w
-      value: 0.6285874
+      value: 0.92387956
       objectReference: {fileID: 0}
     - target: {fileID: 4956484526702381565, guid: 83a2028a58625794f90bc5c2ed1edc70, type: 3}
       propertyPath: m_LocalRotation.x
-      value: 0.3238486
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 4956484526702381565, guid: 83a2028a58625794f90bc5c2ed1edc70, type: 3}
       propertyPath: m_LocalRotation.y
-      value: -0.3238486
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 4956484526702381565, guid: 83a2028a58625794f90bc5c2ed1edc70, type: 3}
       propertyPath: m_LocalRotation.z
-      value: 0.6285874
+      value: 0.38268343
       objectReference: {fileID: 0}
     - target: {fileID: 4956484526702381565, guid: 83a2028a58625794f90bc5c2ed1edc70, type: 3}
       propertyPath: m_LocalEulerAnglesHint.x
-      value: 54.515
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 4956484526702381565, guid: 83a2028a58625794f90bc5c2ed1edc70, type: 3}
       propertyPath: m_LocalEulerAnglesHint.y
@@ -11835,7 +11771,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4956484526702381565, guid: 83a2028a58625794f90bc5c2ed1edc70, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
-      value: 90
+      value: 45
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -11884,6 +11820,8 @@ MonoBehaviour:
   cableRadius: 0.008
   cableColor: {r: 0.95, g: 0.75, b: 0.1, a: 1}
   stubLength: 0.1
+  cableWaypoints: []
+  avoidObstacles: 0
   sagPerMeter: 0.06
   maxSag: 0.5
   previewInEditor: 1
@@ -11909,7 +11847,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4956484526702381565, guid: 83a2028a58625794f90bc5c2ed1edc70, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 2.754
+      value: 2.287
       objectReference: {fileID: 0}
     - target: {fileID: 4956484526702381565, guid: 83a2028a58625794f90bc5c2ed1edc70, type: 3}
       propertyPath: m_LocalRotation.w
@@ -11997,6 +11935,8 @@ MonoBehaviour:
   cableRadius: 0.008
   cableColor: {r: 0.95, g: 0.75, b: 0.1, a: 1}
   stubLength: 0.1
+  cableWaypoints: []
+  avoidObstacles: 0
   sagPerMeter: 0.06
   maxSag: 0.5
   previewInEditor: 1

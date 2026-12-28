@@ -62,6 +62,7 @@ public class SaveSystem : MonoBehaviour
         public string time = "";
         public float playSeconds;
         public int machines;
+        public string worldName = "";
     }
 
     private static readonly SlotInfo[] slotInfos = new SlotInfo[SlotCount];
@@ -223,6 +224,7 @@ public class SaveSystem : MonoBehaviour
                 info.time = data.savedAt;
                 info.playSeconds = data.playSeconds;
                 info.machines = data.machines != null ? data.machines.Count : 0;
+                info.worldName = data.worldName ?? "";
             }
             catch (Exception)
             {
@@ -301,10 +303,26 @@ public class SaveSystem : MonoBehaviour
     // Speichern keinen alten Spielstand zerstoert.
     private static void ReplaceFile(string temp, string target)
     {
-        if (File.Exists(target))
-            File.Delete(target);
+        if (!File.Exists(target))
+        {
+            File.Move(temp, target);
+            return;
+        }
 
-        File.Move(temp, target);
+        // File.Replace tauscht in einem Schritt aus (und behaelt eine .bak-Kopie des alten Stands).
+        // Klappt das auf dem Dateisystem nicht, wird auf Loeschen + Verschieben zurueckgefallen.
+        try
+        {
+            File.Replace(temp, target, target + ".bak");
+        }
+        catch (Exception)
+        {
+            if (File.Exists(target))
+                File.Delete(target);
+
+            if (File.Exists(temp))
+                File.Move(temp, target);
+        }
     }
 
     // ---------- Speichern ----------
@@ -407,6 +425,7 @@ public class SaveSystem : MonoBehaviour
         data.savedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
         data.playSeconds = playSeconds;
         data.world = world.WorldSignature;
+        data.worldName = WorldSetup.Name;
 
         data.economy = new StateBag();
         VillageSystem.SaveEconomy(data.economy);
@@ -605,6 +624,10 @@ public class SaveSystem : MonoBehaviour
             return false;
         }
 
+        // Weltname des Spielstands uebernehmen (damit weitere Speicherungen ihn behalten).
+        if (!string.IsNullOrEmpty(data.worldName))
+            WorldSetup.Name = data.worldName;
+
         return true;
     }
 
@@ -676,6 +699,29 @@ public class SaveSystem : MonoBehaviour
 
         if (world == null || !world.IsReady)
         {
+            if (done != null) done(false);
+            yield break;
+        }
+
+        // Vorab pruefen, ob die Geländedaten lesbar sind: Ist die Datei kaputt, bleibt die laufende Welt unberuehrt
+        // (sonst waere sie schon abgeraeumt, bevor der Fehler auffaellt).
+        try
+        {
+            using (MemoryStream check = new MemoryStream(terrain))
+            using (GZipStream gzCheck = new GZipStream(check, CompressionMode.Decompress))
+            {
+                byte[] buffer = new byte[65536];
+
+                while (gzCheck.Read(buffer, 0, buffer.Length) > 0)
+                {
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            Debug.LogError("Gelaendedaten beschaedigt: " + e);
+            ShowMessage(Loc.T("save.error.load", "terrain"));
+
             if (done != null) done(false);
             yield break;
         }

@@ -34,7 +34,10 @@ public class SavedItem : MonoBehaviour, ISaveable
         FuelCanister canister = GetComponent<FuelCanister>();
 
         if (canister != null)
+        {
             bag.SetFloat("liters", canister.Liters);
+            bag.SetString("fuelmix", canister.CompositionText);
+        }
 
         // Werkzeug: Haltbarkeit merken.
         DigTool tool = GetComponent<DigTool>();
@@ -59,7 +62,10 @@ public class SavedItem : MonoBehaviour, ISaveable
         FuelCanister canister = GetComponent<FuelCanister>();
 
         if (canister != null)
+        {
             canister.Liters = bag.GetFloat("liters", canister.Liters);
+            canister.CompositionText = bag.GetString("fuelmix", canister.CompositionText);
+        }
 
         DigTool tool = GetComponent<DigTool>();
 

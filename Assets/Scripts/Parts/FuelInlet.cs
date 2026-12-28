@@ -20,7 +20,24 @@ public class FuelInlet : MonoBehaviour
             generator = GetComponentInParent<DieselGenerator>();
     }
 
+    private float nextTry;
+
+    // Auch Kanister, die schon in der Zone liegen, werden (z. B. nach Platzmangel im Tank) weiter entleert.
+    private void OnTriggerStay(Collider other)
+    {
+        if (Time.time < nextTry)
+            return;
+
+        nextTry = Time.time + 0.5f;
+        Fill(other);
+    }
+
     private void OnTriggerEnter(Collider other)
+    {
+        Fill(other);
+    }
+
+    private void Fill(Collider other)
     {
         if (generator == null)
             return;
@@ -44,7 +61,7 @@ public class FuelInlet : MonoBehaviour
         canister.Liters -= accepted;
 
         // Der Tank wird ueber ein Kommando gefuellt (im Mehrspieler bei allen).
-        NetSync.AddFuel(generator, accepted);
+        NetSync.AddFuel(generator, accepted, canister.CompositionText);
 
         if (canister.Liters <= 0.01f)
             NetItems.Consume(canister.gameObject);

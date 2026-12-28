@@ -775,3 +775,42 @@ newworld.create=Welt erstellen
 settings.crosshair=Fadenkreuz anzeigen
 settings.digsphere=Abbaukugel anzeigen
 settings.hud=Bedienoberfläche anzeigen
+
+# ---------- Neu importiert (2026-12-27) ----------
+settings.worldinfo=Version {0}   Seed {1}   Welt: {2}
+settings.openlogs=Logordner öffnen
+
+# ---------- Neu importiert (2026-12-27) ----------
+liq.prompt.on=Raffinerie einschalten
+liq.prompt.off=Raffinerie ausschalten
+liq.status.off=Aus
+liq.status.nopower=Kein Strom
+liq.status.nocatalyst=Katalysator fehlt (Eisenbarren)
+liq.status.nocoal=Keine Kohle
+liq.status.warming=Heizt an
+liq.status.nocanister=Kein Kanister in der Ausgabe
+liq.status.full=Kanister voll
+liq.status.producing=Stellt Diesel her
+liq.info=Raffinerie: {0}\nKohle: {1}/{2}\nKatalysator: {3} %\nTemperatur: {4} °C\nBedarf: {5} kW\nSorte: {6}
+shop.prompt=Dorfladen öffnen
+shop.title=Dorfladen
+shop.buy=Kaufen
+shop.bought={0} gekauft
+shop.error.nomoney=Nicht genug Geld
+shop.error.noprefab=Diese Ware ist nicht eingerichtet
+shop.error.hostonly=Kanister kann nur der Host kaufen
+liq.dial.prompt=Temperatur-Regler: {0} °C (Stufe {1}/{2}) - nächste Stufe
+fuel.class.premium=Premium-Diesel
+fuel.class.standard=Standard-Diesel
+fuel.class.poor=Schlechter Diesel
+fuel.class.mixed=Diesel-Benzin-Gemisch
+fuel.class.petrol=Benzin
+fuel.class.waste=Abfallgemisch
+fuel.comp=Diesel {0} %, Benzin {1} %\nWachs {2} %, Teer {3} %\nSchwefel {4} %, Wasser {5} %
+fuel.tank=Treibstoff: {0}\nLeistung: {1} %, Verschleiß x{2}
+fuel.canister=Kanister: {0}/{1} l
+diesel.kind.diesel=Dieselmotor
+diesel.kind.petrol=Benzinmotor
+diesel.swap.prompt=Motor: {0} - auf {1} umbauen
+diesel.swap.running=Motor muss aus sein
+diesel.swap.tankfull=Tank erst leeren

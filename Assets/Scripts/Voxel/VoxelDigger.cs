@@ -392,6 +392,13 @@ public class VoxelDigger : MonoBehaviour
         if (highlight == null || !hasTarget)
             return;
 
+        // In den Einstellungen abschaltbar.
+        if (!GameSettings.ShowDigSphere)
+        {
+            highlight.SetActive(false);
+            return;
+        }
+
         highlight.transform.position = DigCenter();
         highlight.transform.localScale = Vector3.one * (CurRadius * 2f);
 

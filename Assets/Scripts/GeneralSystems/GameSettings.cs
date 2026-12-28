@@ -53,6 +53,40 @@ public static class GameSettings
 
     static string language;
 
+    // Im Inspector des Hauptmenues einstellbar (MainMenu > Standardsprache). Leer = automatisch nach der Sprache des Computers.
+    static string configuredDefaultLanguage = "";
+
+    // Sprache, die beim ersten Start gilt und auf die "Zuruecksetzen" zurueckstellt.
+    public static string DefaultLanguage
+    {
+        get
+        {
+            if (!string.IsNullOrEmpty(configuredDefaultLanguage))
+                return configuredDefaultLanguage;
+
+            switch (Application.systemLanguage)
+            {
+                case SystemLanguage.German: return "de";
+                case SystemLanguage.Spanish: return "es";
+                default: return "en";   // alle anderen: Englisch ist fuer die meisten verstaendlich
+            }
+        }
+    }
+
+    // Vom Hauptmenue beim Start aufgerufen. Hat der Spieler noch keine Sprache gewaehlt, gilt sofort die neue Standardsprache.
+    public static void SetConfiguredDefaultLanguage(string code)
+    {
+        configuredDefaultLanguage = code == null ? "" : code.Trim().ToLowerInvariant();
+
+        if (string.IsNullOrEmpty(PlayerPrefs.GetString(LanguageKey, "")))
+        {
+            language = null;
+
+            if (Changed != null)
+                Changed();
+        }
+    }
+
     // Code der gewaehlten Sprache, z. B. "de" oder "en" (siehe Loc.cs).
     public static string Language
     {
@@ -62,12 +96,9 @@ public static class GameSettings
             {
                 string stored = PlayerPrefs.GetString(LanguageKey, "");
 
+                // Erster Start (noch nichts gespeichert): Standardsprache.
                 if (string.IsNullOrEmpty(stored))
-                {
-                    // Erster Start: Sprache des Computers, sonst Deutsch.
-                    stored = Application.systemLanguage == SystemLanguage.English
-                        ? "en" : "de";
-                }
+                    stored = DefaultLanguage;
 
                 language = stored;
             }
@@ -114,6 +145,36 @@ public static class GameSettings
     {
         get { return PlayerPrefs.GetInt(ControlHintsKey, DefaultShowControlHints ? 1 : 0) != 0; }
         set { PlayerPrefs.SetInt(ControlHintsKey, value ? 1 : 0); }
+    }
+
+    // Fadenkreuz in der Bildschirmmitte.
+    public const bool DefaultShowCrosshair = true;
+    const string CrosshairKey = "Settings.ShowCrosshair";
+
+    public static bool ShowCrosshair
+    {
+        get { return PlayerPrefs.GetInt(CrosshairKey, DefaultShowCrosshair ? 1 : 0) != 0; }
+        set { PlayerPrefs.SetInt(CrosshairKey, value ? 1 : 0); }
+    }
+
+    // Kugel, die beim Abbauen die Grabstelle zeigt.
+    public const bool DefaultShowDigSphere = true;
+    const string DigSphereKey = "Settings.ShowDigSphere";
+
+    public static bool ShowDigSphere
+    {
+        get { return PlayerPrefs.GetInt(DigSphereKey, DefaultShowDigSphere ? 1 : 0) != 0; }
+        set { PlayerPrefs.SetInt(DigSphereKey, value ? 1 : 0); }
+    }
+
+    // Ganze Bedienoberflaeche ausblenden (z. B. fuer Bilder und Videos). Menues bleiben sichtbar.
+    public const bool DefaultHideHud = false;
+    const string HideHudKey = "Settings.HideHud";
+
+    public static bool HideHud
+    {
+        get { return PlayerPrefs.GetInt(HideHudKey, DefaultHideHud ? 1 : 0) != 0; }
+        set { PlayerPrefs.SetInt(HideHudKey, value ? 1 : 0); }
     }
 
     // Infotexte ueber Maschinen (Kessel, Batterie, Pumpe ...), wenn man sie ansieht.
@@ -243,8 +304,11 @@ public static class GameSettings
         AutoSaveOnMenu = DefaultAutoSaveOnMenu;
         ShowControlHints = DefaultShowControlHints;
         ShowMachineInfo = DefaultShowMachineInfo;
+        ShowCrosshair = DefaultShowCrosshair;
+        ShowDigSphere = DefaultShowDigSphere;
+        HideHud = DefaultHideHud;
         TextScale = DefaultTextScale;
-        Language = "de";
+        Language = DefaultLanguage;
     }
 
     // Schriftgroesse fuer eine Basisgroesse (z. B. 15) mit Einstellung.
@@ -320,7 +384,7 @@ public static class GameSettings
     public static void DrawBoxAbove(Vector3 screen, string text)
     {
         // Im Menue abschaltbar (Einstellungen > Infotexte bei Maschinen).
-        if (!ShowMachineInfo)
+        if (!ShowMachineInfo || HideHud)
             return;
 
         EnsureStyles();
@@ -333,6 +397,9 @@ public static class GameSettings
     // nach oben, damit nichts abgeschnitten wird.
     public static void DrawBoxTopRight(string text, float margin = 14f)
     {
+        if (HideHud)
+            return;
+
         EnsureStyles();
 
         Rect safe = Screen.safeArea;
@@ -344,6 +411,9 @@ public static class GameSettings
 
     public static void DrawBoxTopLeft(string text, float margin = 10f)
     {
+        if (HideHud)
+            return;
+
         EnsureStyles();
         DrawBox(text, leftBox, margin, margin, 0f, 0f);
     }
@@ -351,6 +421,9 @@ public static class GameSettings
     // Box unten in der Mitte (Hinweise zu Bau-, Abriss- und Leitungsmodus).
     public static void DrawBoxBottomCenter(string text, float bottomMargin = 20f)
     {
+        if (HideHud)
+            return;
+
         EnsureStyles();
         DrawBox(text, centerBox, Screen.width * 0.5f, Screen.height - bottomMargin, 0.5f, 1f);
     }
@@ -358,6 +431,9 @@ public static class GameSettings
     // Box mittig, "offsetY" Pixel unter der Bildschirmmitte (Interaktions-Hinweis).
     public static void DrawBoxBelowCenter(string text, float offsetY = 40f)
     {
+        if (HideHud)
+            return;
+
         EnsureStyles();
         DrawBox(text, centerBox, Screen.width * 0.5f,
                 Screen.height * 0.5f + offsetY * TextScale, 0.5f, 0f);

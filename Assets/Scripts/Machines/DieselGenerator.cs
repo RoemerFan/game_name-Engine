@@ -14,8 +14,12 @@ using UnityEngine.Events;
 // Port (Power), ein Kind mit FuelInlet. Optional: GeneratorControl-Kinder fuer
 // Reissleine, Kurbel und Stopp-Knopf. Ohne diese bedient man alles direkt am
 // Gehaeuse (F).
-public class DieselGenerator : MonoBehaviour, IPowerProducer, IInteractable, ISaveable
+public class DieselGenerator : MonoBehaviour, IPowerProducer, IInteractable, IInteractPriority, ISaveable
 {
+    // Das Gehaeuse selbst hat niedrige Prioritaet: Einzelne Bedienelemente (Reissleine, Kurbel, Stopp, Umbau-Schalter)
+    // gewinnen beim Zielen, auch wenn eine grosse Zone (Einfuellzone) davor liegt.
+    public int InteractPriority { get { return -1; } }
+
     [Header("Motor")]
     [SerializeField] private float ratedPowerKW = 12f;
     [SerializeField] private float tankCapacityLiters = 20f;
@@ -24,6 +28,33 @@ public class DieselGenerator : MonoBehaviour, IPowerProducer, IInteractable, ISa
     [SerializeField] private float litersPerSecondAtRated = 0.05f;
     [Tooltip("Dieselverbrauch pro Sekunde im Leerlauf.")]
     [SerializeField] private float litersPerSecondIdle = 0.008f;
+
+    [Header("Treibstoff")]
+    [Tooltip("Welcher Treibstoff der Motor verbrennt. Diesel = normaler Dieselmotor. Benzin = Benzinmotor " +
+             "(vertraegt Diesel schlecht). Gleiche Maschine, anderer Motor: einfach hier umstellen.")]
+    [SerializeField] private FuelEngineKind engineKind = FuelEngineKind.Diesel;
+
+    [Tooltip("An: Im Spiel kann man den Motor umbauen (Diesel <-> Benzin), solange Motor aus und Tank leer sind. " +
+             "Der Umbau-Schalter wird als kleines Kind-Objekt angelegt (oder setze selbst einen EngineKindSwitch " +
+             "mit Collider an die gewuenschte Stelle des Modells).")]
+    [SerializeField] private bool allowEngineSwap = true;
+    [Tooltip("Wo der automatisch angelegte Umbau-Schalter sitzt (lokal zur Maschine).")]
+    [SerializeField] private Vector3 swapSwitchPosition = new Vector3(0.45f, 0.35f, 0.45f);
+
+    [Header("Umschalter Diesel / Benzin (optional)")]
+    [Tooltip("Optional: Ein eigener Schalter (MachineSwitch) am Modell. AUS = Dieselmotor, AN = Benzinmotor. " +
+             "Umstellen geht nur bei stehendem Motor und leerem Tank, sonst springt der Schalter zurueck. " +
+             "Ist hier ein Schalter eingetragen, wird der gelbe Umbau-Wuerfel nicht angelegt.")]
+    [SerializeField] private MachineSwitch fuelTypeSwitch;
+
+    [Header("Einfuellzone")]
+    [Tooltip("An: Hat der Generator keinen FuelInlet, wird automatisch eine Einfuellzone angelegt. " +
+             "Dorthin wirft man einen Kanister, sein Inhalt fliesst in den Tank.")]
+    [SerializeField] private bool autoFuelZone = true;
+    [Tooltip("Mitte der Einfuellzone (lokal zur Maschine).")]
+    [SerializeField] private Vector3 fuelZoneCenter = new Vector3(0f, 0.9f, 0.6f);
+    [Tooltip("Groesse der Einfuellzone.")]
+    [SerializeField] private Vector3 fuelZoneSize = new Vector3(0.7f, 0.6f, 0.7f);
 
     [Header("Anlassen (Reissleine)")]
     [Tooltip("Aus = Das Modell hat keine Reissleine. Dann bleibt am Gehaeuse (F) nur die Kurbel, " +
@@ -82,6 +113,11 @@ public class DieselGenerator : MonoBehaviour, IPowerProducer, IInteractable, ISa
     [SerializeField] private float debugHeight = 2f;
 
     private float fuel;
+
+    // Zusammensetzung des Treibstoffs im Tank (Prozent, siehe FuelMix) und die daraus folgende Wirkung.
+    private float[] tankMix = FuelMix.Standard();
+    private FuelEffects fx = FuelMix.Effects(FuelMix.Standard(), FuelEngineKind.Diesel);
+
     private bool engineRunning;
     private float rpm;
     private float requestedPowerKW;
@@ -95,7 +131,65 @@ public class DieselGenerator : MonoBehaviour, IPowerProducer, IInteractable, ISa
     public float Fuel => fuel;
     public float FuelCapacity => tankCapacityLiters;
     public int PullCount => pullCount;
-    public int PullsToStart => pullsToStart;
+    public int PullsToStart => pullsToStart + fx.extraPulls;
+
+    // Dunkelheit des Abgases 0 bis 1 (fuer Rauch-Effekte).
+    public float ExhaustSmoke => engineRunning ? fx.smoke : 0f;
+
+    // Zusammensetzung des Tankinhalts (Prozent: Diesel, Benzin, Wachs, Teer, Schwefel, Wasser).
+    public float[] TankMix => tankMix;
+
+    public FuelEngineKind EngineKind => engineKind;
+
+    // Legt eine Trigger-Zone mit FuelInlet an und eine kleine gelbe Marke als Einfuelloeffnung.
+    private void CreateFuelZone()
+    {
+        GameObject zone = new GameObject("FuelZone");
+        zone.transform.SetParent(transform, false);
+        zone.transform.localPosition = fuelZoneCenter;
+
+        BoxCollider box = zone.AddComponent<BoxCollider>();
+        box.isTrigger = true;
+        box.size = fuelZoneSize;
+        zone.AddComponent<FuelInlet>();
+
+        // Sichtbare Marke am Boden der Zone.
+        GameObject mark = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        mark.name = "FuelZoneMark";
+        Destroy(mark.GetComponent<Collider>());
+        mark.transform.SetParent(zone.transform, false);
+        mark.transform.localPosition = new Vector3(0f, -fuelZoneSize.y * 0.5f, 0f);
+        mark.transform.localScale = new Vector3(fuelZoneSize.x, 0.01f, fuelZoneSize.z);
+        mark.GetComponent<Renderer>().material = new Material(Shader.Find("Standard")) { color = new Color(0.9f, 0.7f, 0.1f) };
+    }
+
+    private void OnDrawGizmosSelected()
+    {
+        if (!autoFuelZone)
+            return;
+
+        Gizmos.color = Color.yellow;
+        Gizmos.matrix = transform.localToWorldMatrix;
+        Gizmos.DrawWireCube(fuelZoneCenter, fuelZoneSize);
+        Gizmos.matrix = Matrix4x4.identity;
+    }
+
+    // Motor umbauen (Diesel <-> Benzin). Nur bei stehendem Motor und leerem Tank.
+    // Gibt "" zurueck, wenn es geklappt hat, sonst den Textschluessel des Grundes.
+    public string TrySwapEngine()
+    {
+        if (engineRunning || rpm > 5f)
+            return "diesel.swap.running";
+
+        if (fuel > 0.05f)
+            return "diesel.swap.tankfull";
+
+        engineKind = engineKind == FuelEngineKind.Diesel ? FuelEngineKind.Petrol : FuelEngineKind.Diesel;
+        tankMix = engineKind == FuelEngineKind.Diesel ? FuelMix.Standard() : (float[])FuelMix.StandardPetrol.Clone();
+        fx = FuelMix.Effects(tankMix, engineKind);
+        SyncFuelTypeSwitch();
+        return "";
+    }
     public float Rpm => rpm;
 
     private bool IsOn => machineSwitch == null || machineSwitch.IsOn;
@@ -108,7 +202,7 @@ public class DieselGenerator : MonoBehaviour, IPowerProducer, IInteractable, ISa
     private float CurrentMaxKW =>
         (engineRunning ? ratedPowerKW
         : crankTimer > 0f ? handPowerKW
-        : 0f) * WearFactor;
+        : 0f) * WearFactor * fx.power;
 
     // 0 = zu langsam, 1 = bei mindestens 90 % der Nenndrehzahl.
     public float RpmFactor =>
@@ -129,12 +223,21 @@ public class DieselGenerator : MonoBehaviour, IPowerProducer, IInteractable, ISa
         fuel = Mathf.Clamp(startingFuel, 0f, tankCapacityLiters);
         wear = GeneratorWear.Ensure(gameObject);
 
+        // Einfuellzone anlegen, falls keine da ist.
+        if (autoFuelZone && GetComponentInChildren<FuelInlet>(true) == null)
+            CreateFuelZone();
+
+        // Umbau-Schalter anlegen, falls keiner da ist.
+        if (allowEngineSwap && fuelTypeSwitch == null && GetComponentInChildren<EngineKindSwitch>(true) == null)
+            EngineKindSwitch.Create(this, swapSwitchPosition);
+        fx = FuelMix.Effects(tankMix, engineKind);
+
         // Netz-Schalter automatisch suchen, aber nie den Motor-Schalter nehmen.
         if (machineSwitch == null)
         {
             foreach (MachineSwitch sw in GetComponentsInChildren<MachineSwitch>())
             {
-                if (sw != engineSwitch)
+                if (sw != engineSwitch && sw != fuelTypeSwitch)
                 {
                     machineSwitch = sw;
                     break;
@@ -150,6 +253,12 @@ public class DieselGenerator : MonoBehaviour, IPowerProducer, IInteractable, ISa
         // Auf Umlegen des Motor-Schalters reagieren.
         if (engineSwitch != null)
             engineSwitch.Changed += OnEngineSwitchChanged;
+
+        if (fuelTypeSwitch != null)
+        {
+            fuelTypeSwitch.Changed += OnFuelTypeSwitchChanged;
+            SyncFuelTypeSwitch();
+        }
     }
 
     private void OnDisable()
@@ -158,6 +267,46 @@ public class DieselGenerator : MonoBehaviour, IPowerProducer, IInteractable, ISa
 
         if (engineSwitch != null)
             engineSwitch.Changed -= OnEngineSwitchChanged;
+
+        if (fuelTypeSwitch != null)
+            fuelTypeSwitch.Changed -= OnFuelTypeSwitchChanged;
+    }
+
+    private bool syncingFuelSwitch;
+    private string swapMessage = "";
+    private float swapMessageUntil;
+
+    // Der Umschalter wurde bedient: Motorart wechseln, wenn erlaubt, sonst zuruecklegen.
+    private void OnFuelTypeSwitchChanged(bool petrol)
+    {
+        if (syncingFuelSwitch)
+            return;
+
+        bool wantPetrol = petrol;
+        bool isPetrol = engineKind == FuelEngineKind.Petrol;
+
+        if (wantPetrol == isPetrol)
+            return;
+
+        string reason = TrySwapEngine();
+
+        if (reason.Length > 0)
+        {
+            swapMessage = Loc.T(reason);
+            swapMessageUntil = Time.unscaledTime + 3f;
+            SyncFuelTypeSwitch();
+        }
+    }
+
+    // Schalterstellung an die aktuelle Motorart angleichen (ohne erneut umzubauen).
+    private void SyncFuelTypeSwitch()
+    {
+        if (fuelTypeSwitch == null)
+            return;
+
+        syncingFuelSwitch = true;
+        fuelTypeSwitch.SetOn(engineKind == FuelEngineKind.Petrol);
+        syncingFuelSwitch = false;
     }
 
     // Motor-Schalter wurde umgelegt: Motor starten oder stoppen.
@@ -187,8 +336,16 @@ public class DieselGenerator : MonoBehaviour, IPowerProducer, IInteractable, ISa
         pullCount++;
         pullTimer = pullWindowSeconds;
 
-        if (pullCount >= pullsToStart)
+        if (pullCount >= PullsToStart)
         {
+            // Wachs und Wasser im Treibstoff: Mancher Startversuch verpufft, man muss etwas nachziehen.
+            if (fx.startFailChance > 0f && Random.value < fx.startFailChance)
+            {
+                pullCount = Mathf.Max(0, PullsToStart - 2);
+                Debug.Log("Generator: Startversuch verpufft (Treibstoffqualitaet).", this);
+                return;
+            }
+
             pullCount = 0;
             SetEngine(true);
         }
@@ -208,11 +365,19 @@ public class DieselGenerator : MonoBehaviour, IPowerProducer, IInteractable, ISa
     }
 
     // Gibt die tatsaechlich eingefuellte Menge zurueck.
-    public float AddFuel(float liters)
+    // composition = Zusammensetzung des eingefuellten Treibstoffs als Text (leer = Standard-Diesel).
+    public float AddFuel(float liters, string composition = "")
     {
         float accepted = Mathf.Clamp(
             liters, 0f, tankCapacityLiters - fuel
         );
+
+        if (accepted > 0f)
+        {
+            // Neuer Treibstoff mischt sich nach Menge in den Tank.
+            tankMix = FuelMix.Mix(tankMix, fuel, FuelMix.Parse(composition), accepted);
+            fx = FuelMix.Effects(tankMix, engineKind);
+        }
 
         fuel += accepted;
         return accepted;
@@ -243,7 +408,7 @@ public class DieselGenerator : MonoBehaviour, IPowerProducer, IInteractable, ISa
 
         // Mit Reissleine und Sprit: erst reissen. Sonst (keine Leine oder kein Sprit): kurbeln.
         if (hasPullCord && fuel > 0f)
-            return Loc.T("diesel.prompt.pull", pullCount, pullsToStart);
+            return Loc.T("diesel.prompt.pull", pullCount, PullsToStart);
 
         // Keine Leine, aber Sprit im Tank: nur den Kurbel-Hinweis zeigen (nicht "Tank leer").
         if (fuel > 0f)
@@ -284,7 +449,7 @@ public class DieselGenerator : MonoBehaviour, IPowerProducer, IInteractable, ISa
         float loadFraction = max > 0f ? load / max : 0f;
 
         if (wear != null)
-            wear.Step(dt, engineRunning, loadFraction);
+            wear.Step(dt, engineRunning, loadFraction, fx.wear);
 
         if (engineRunning)
         {
@@ -295,6 +460,13 @@ public class DieselGenerator : MonoBehaviour, IPowerProducer, IInteractable, ISa
             );
 
             fuel = Mathf.Max(0f, fuel - rate * dt);
+
+            // Wasser im Treibstoff: der Motor stottert und kann ausgehen.
+            if (fx.stallPerSecond > 0f && Random.value < fx.stallPerSecond * dt)
+            {
+                Debug.Log("Diesel-Generator: Motor ausgegangen (Wasser im Treibstoff).", this);
+                SetEngine(false);
+            }
 
             if (fuel <= 0f)
             {
@@ -315,7 +487,7 @@ public class DieselGenerator : MonoBehaviour, IPowerProducer, IInteractable, ISa
         float change;
 
         if (rpm < targetRpm)
-            change = engineRunning ? spinUpRpmPerSecond : crankSpinUpRpmPerSecond;
+            change = engineRunning ? spinUpRpmPerSecond * fx.spinUpFactor : crankSpinUpRpmPerSecond;
         else if (!driven)
             change = spinDownRpmPerSecond;
         else
@@ -394,6 +566,12 @@ public class DieselGenerator : MonoBehaviour, IPowerProducer, IInteractable, ISa
             rpm.ToString("F0"), FrequencyHz.ToString("F1"),
             deliveredPowerKW.ToString("F1"), CurrentMaxKW.ToString("F1"));
 
+        if (Time.unscaledTime < swapMessageUntil)
+            text += "\n" + swapMessage;
+
+        text += "\n" + Loc.T("fuel.tank", Loc.T("fuel.class." + FuelMix.ClassKey(tankMix)),
+            Mathf.RoundToInt(fx.power * 100f), fx.wear.ToString("F1"));
+
         if (wear != null)
             text += "\n" + wear.StatusText();
 
@@ -405,6 +583,8 @@ public class DieselGenerator : MonoBehaviour, IPowerProducer, IInteractable, ISa
     public void SaveState(StateBag bag)
     {
         bag.SetFloat("fuel", fuel);
+        bag.SetString("fmix", FuelMix.Pack(tankMix));
+        bag.SetInt("engkind", (int)engineKind);
         bag.SetFloat("rpm", rpm);
         bag.SetBool("running", engineRunning);
 
@@ -415,6 +595,10 @@ public class DieselGenerator : MonoBehaviour, IPowerProducer, IInteractable, ISa
     public void LoadState(StateBag bag)
     {
         fuel = Mathf.Clamp(bag.GetFloat("fuel", fuel), 0f, tankCapacityLiters);
+        engineKind = (FuelEngineKind)Mathf.Clamp(bag.GetInt("engkind", (int)engineKind), 0, 1);
+        SyncFuelTypeSwitch();
+        tankMix = FuelMix.Parse(bag.GetString("fmix", ""));
+        fx = FuelMix.Effects(tankMix, engineKind);
         rpm = Mathf.Max(0f, bag.GetFloat("rpm", rpm));
 
         if (wear == null)

@@ -188,6 +188,7 @@ MonoBehaviour:
   plugOffset: {x: 0, y: 0, z: 0}
   hidePlugVisual: 0
   maxFlowPerSecond: 5
+  shaftAnyAngle: 0
 --- !u!135 &5293573324680047100
 SphereCollider:
   m_ObjectHideFlags: 0
@@ -498,6 +499,7 @@ MonoBehaviour:
   plugOffset: {x: 0, y: 0, z: 0}
   hidePlugVisual: 0
   maxFlowPerSecond: 5
+  shaftAnyAngle: 0
 --- !u!135 &8879542163571815061
 SphereCollider:
   m_ObjectHideFlags: 0
@@ -965,6 +967,7 @@ GameObject:
   - component: {fileID: 99201322477620373}
   - component: {fileID: 2736287220420681635}
   - component: {fileID: 4103075536830883884}
+  - component: {fileID: 1321300111885896903}
   m_Layer: 0
   m_Name: Battery Type A Holder
   m_TagString: Untagged
@@ -1103,6 +1106,23 @@ MonoBehaviour:
   categoryId: 
   category: 1
   displayName: 
+--- !u!114 &1321300111885896903
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8894987765820700260}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 88d76d49c7de01349bb1e49559bcb5c5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  surface: 2
+  allowOnMachines: 1
+  minUpNormal: -1
+  alignToSurface: 1
+  mountAxis: {x: 0, y: 1, z: 0}
 --- !u!1001 &3540315377900338041
 PrefabInstance:
   m_ObjectHideFlags: 0

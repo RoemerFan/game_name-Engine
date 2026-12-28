@@ -83,6 +83,7 @@ MonoBehaviour:
   plugOffset: {x: 0, y: 0, z: 0}
   hidePlugVisual: 0
   maxFlowPerSecond: 5
+  shaftAnyAngle: 0
 --- !u!135 &2838730348926849293
 SphereCollider:
   m_ObjectHideFlags: 0
@@ -115,6 +116,7 @@ GameObject:
   - component: {fileID: 8871536772039652168}
   - component: {fileID: 6236233893014407228}
   - component: {fileID: 3458357033185608995}
+  - component: {fileID: 1609132020120367179}
   m_Layer: 0
   m_Name: SmallDieselGenerator
   m_TagString: Untagged
@@ -168,6 +170,12 @@ MonoBehaviour:
   startingFuel: 10
   litersPerSecondAtRated: 0.05
   litersPerSecondIdle: 0.008
+  engineKind: 0
+  allowEngineSwap: 1
+  swapSwitchPosition: {x: 0.45, y: 0.35, z: 0.45}
+  autoFuelZone: 1
+  fuelZoneCenter: {x: 0, y: 0.9, z: 0.6}
+  fuelZoneSize: {x: 0.7, y: 0.6, z: 0.7}
   hasPullCord: 0
   pullsToStart: 3
   pullWindowSeconds: 2.5
@@ -211,6 +219,23 @@ MonoBehaviour:
   categoryId: 
   category: 1
   displayName: 
+--- !u!114 &1609132020120367179
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1565443627307540159}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 88d76d49c7de01349bb1e49559bcb5c5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  surface: 0
+  allowOnMachines: 0
+  minUpNormal: 0.7
+  alignToSurface: 0
+  mountAxis: {x: 0, y: 1, z: 0}
 --- !u!1 &2673091755924773795
 GameObject:
   m_ObjectHideFlags: 0
@@ -220,6 +245,9 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 7559812725019980251}
+  - component: {fileID: 9162686355846631647}
+  - component: {fileID: 6840074150402242117}
+  - component: {fileID: 2931640613621674553}
   m_Layer: 0
   m_Name: Diesel_Input
   m_TagString: Untagged
@@ -236,12 +264,63 @@ Transform:
   m_GameObject: {fileID: 2673091755924773795}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalPosition: {x: -3.899, y: 1.8117946, z: 29.478327}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 8871536772039652168}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!65 &9162686355846631647
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2673091755924773795}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.5, y: 0.5, z: 0.5}
+  m_Center: {x: 0, y: 0, z: 0}
+--- !u!114 &6840074150402242117
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2673091755924773795}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ecf4d05d058be34c94ebf25b4d5c2ff, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  target: {fileID: 1515494397035475508}
+  centerOnStart: 1
+  keepX: 1
+  keepY: 0
+  keepZ: 0
+--- !u!114 &2931640613621674553
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2673091755924773795}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dc04e851df0420b45ab535332ce29669, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  generator: {fileID: 6236233893014407228}
 --- !u!1 &3578166652285731643
 GameObject:
   m_ObjectHideFlags: 0
@@ -294,6 +373,7 @@ MonoBehaviour:
   plugOffset: {x: 0, y: 0, z: 0}
   hidePlugVisual: 0
   maxFlowPerSecond: 5
+  shaftAnyAngle: 0
 --- !u!135 &5854767282497813780
 SphereCollider:
   m_ObjectHideFlags: 0
@@ -367,6 +447,7 @@ MonoBehaviour:
   plugOffset: {x: 0, y: 0, z: 0}
   hidePlugVisual: 0
   maxFlowPerSecond: 5
+  shaftAnyAngle: 0
 --- !u!135 &8341177571787979057
 SphereCollider:
   m_ObjectHideFlags: 0
@@ -489,6 +570,7 @@ MonoBehaviour:
   plugOffset: {x: 0, y: 0, z: 0}
   hidePlugVisual: 0
   maxFlowPerSecond: 5
+  shaftAnyAngle: 0
 --- !u!135 &8797922721743365684
 SphereCollider:
   m_ObjectHideFlags: 0
@@ -562,6 +644,7 @@ MonoBehaviour:
   plugOffset: {x: 0, y: 0, z: 0}
   hidePlugVisual: 0
   maxFlowPerSecond: 5
+  shaftAnyAngle: 0
 --- !u!135 &7328398992018788239
 SphereCollider:
   m_ObjectHideFlags: 0
@@ -635,6 +718,7 @@ MonoBehaviour:
   plugOffset: {x: 0, y: 0, z: 0}
   hidePlugVisual: 0
   maxFlowPerSecond: 5
+  shaftAnyAngle: 0
 --- !u!135 &3949044881628639802
 SphereCollider:
   m_ObjectHideFlags: 0
@@ -708,6 +792,7 @@ MonoBehaviour:
   plugOffset: {x: 0, y: 0, z: 0}
   hidePlugVisual: 0
   maxFlowPerSecond: 5
+  shaftAnyAngle: 0
 --- !u!135 &8334528980406038538
 SphereCollider:
   m_ObjectHideFlags: 0
@@ -781,6 +866,7 @@ MonoBehaviour:
   plugOffset: {x: 0, y: 0, z: 0}
   hidePlugVisual: 0
   maxFlowPerSecond: 5
+  shaftAnyAngle: 0
 --- !u!135 &1942187280725767069
 SphereCollider:
   m_ObjectHideFlags: 0
@@ -1155,6 +1241,11 @@ MeshCollider:
 --- !u!4 &952967828767360274 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 7417084993771160660, guid: 773f89f5578b4194b8d3173bf1cf9722, type: 3}
+  m_PrefabInstance: {fileID: 7770777202883395910}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &1515494397035475508 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -81268554108406926, guid: 773f89f5578b4194b8d3173bf1cf9722, type: 3}
   m_PrefabInstance: {fileID: 7770777202883395910}
   m_PrefabAsset: {fileID: 0}
 --- !u!1 &4243866006930999592 stripped

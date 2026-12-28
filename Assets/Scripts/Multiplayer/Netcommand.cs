@@ -142,9 +142,10 @@ public class NetCommand
         return new NetCommand { type = NetCommandType.AddCoal, netId = netId };
     }
 
-    public static NetCommand AddFuel(int netId, float liters)
+    // composition = Zusammensetzung des Treibstoffs als Text (im Feld "prefab").
+    public static NetCommand AddFuel(int netId, float liters, string composition = "")
     {
-        return new NetCommand { type = NetCommandType.AddFuel, netId = netId, amount = liters };
+        return new NetCommand { type = NetCommandType.AddFuel, netId = netId, amount = liters, prefab = composition ?? "" };
     }
 
     // kind = ItemKind als Zahl (im Feld "index"), metal = Metall-ID (im Feld "prefab"),

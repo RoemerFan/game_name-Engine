@@ -30,7 +30,7 @@ public enum NetMode
 // am Router freigeben, oder ihr nutzt ein VPN (z. B. Tailscale, ZeroTier).
 public class NetSync : MonoBehaviour
 {
-    public const int ProtocolVersion = 15;
+    public const int ProtocolVersion = 16;
     public const int MaxPlayers = 4;
 
     // Nachrichtentypen
@@ -469,15 +469,15 @@ public class NetSync : MonoBehaviour
         Submit(NetCommand.BoomDrive(id, index, function, delta));
     }
 
-    public static void AddFuel(DieselGenerator generator, float liters)
+    public static void AddFuel(DieselGenerator generator, float liters, string composition = "")
     {
         Transform root;
         int id = RootId(generator, out root);
 
         if (id == 0)
-            generator.AddFuel(liters);
+            generator.AddFuel(liters, composition);
         else
-            Submit(NetCommand.AddFuel(id, liters));
+            Submit(NetCommand.AddFuel(id, liters, composition));
     }
 
     // Wirft Kohle oder Eisenerz in einen Hochofen.
@@ -677,7 +677,7 @@ public class NetSync : MonoBehaviour
                     root != null ? root.GetComponentInChildren<DieselGenerator>(true) : null;
 
                 if (generator != null)
-                    generator.AddFuel(c.amount);
+                    generator.AddFuel(c.amount, c.prefab);
 
                 break;
             }

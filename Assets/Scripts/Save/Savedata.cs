@@ -165,6 +165,7 @@ public class SaveFileData
 
     // Seed und Weltgroesse: Ein Spielstand passt nur zur gleichen Welt.
     public string world;
+    public string worldName;     // vom Spieler gewaehlter Weltname (nur zur Anzeige)
 
     public float timeOfDay;
     public int day;              // Spieltage seit Spielbeginn (fuer das Wetter)

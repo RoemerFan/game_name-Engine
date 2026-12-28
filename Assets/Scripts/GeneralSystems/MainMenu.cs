@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 // Einfaches Hauptmenue beim Spielstart: Spiel starten, Spiel laden, Mehrspieler,
 // Einstellungen, Beenden. Zeichnet sich selbst (kein Canvas noetig).
@@ -19,6 +20,10 @@ public class MainMenu : MonoBehaviour
 
     [Tooltip("Titel oben im Menue.")]
     [SerializeField] private string gameTitle = "FACTORY";
+
+    [Tooltip("Sprache beim ersten Start, solange der Spieler nichts gewaehlt hat: de, en oder es. " +
+             "Leer = automatisch nach der Sprache des Computers (Deutsch/Spanisch, sonst Englisch).")]
+    [SerializeField] private string defaultLanguage = "";
 
     [Tooltip("Farbe (mit Transparenz) ueber der Spielwelt hinter dem Menue.")]
     [SerializeField] private Color backgroundColor = new Color(0.04f, 0.05f, 0.07f, 0.88f);
@@ -54,6 +59,10 @@ public class MainMenu : MonoBehaviour
     private string joinAddress = "127.0.0.1";
     private string portText = "7777";
 
+    // Felder des Welt-Erstellungsmenues.
+    private string newWorldName = "";
+    private string newSeedText = "";
+
     private GUIStyle windowStyle;
     private GUIStyle versionStyle;
     private GUIStyle titleStyle;
@@ -68,6 +77,12 @@ public class MainMenu : MonoBehaviour
     {
         instance = this;
         IsOpen = false;
+
+        GameSettings.SetConfiguredDefaultLanguage(defaultLanguage);
+
+        // Nach dem Neuladen mit neuem Seed (Welt erstellen) gleich ins Spiel, nicht wieder ins Menue.
+        if (WorldSetup.TryConsumeAutoStart())
+            return;
 
         if (!showMainMenu)
             return;
@@ -244,6 +259,8 @@ public class MainMenu : MonoBehaviour
             case 1: DrawLoad(); break;
             case 2: DrawMultiplayer(); break;
             case 3: DrawSettings(); break;
+            case 4: DrawNewWorld(); break;
+            case 5: DrawNewWorldTutorial(); break;
             default: DrawMain(); break;
         }
 
@@ -278,8 +295,18 @@ public class MainMenu : MonoBehaviour
         // Solange die Welt noch entsteht, kann man noch nichts starten.
         GUI.enabled = ready;
 
+        // "Spiel starten" fuehrt erst ins kleine Erstellungsmenue (Name, Seed, Tutorial).
         if (MenuNav.Button(Loc.T("mainmenu.start"), buttonStyle))
-            Close();
+        {
+            page = 4;
+            newWorldName = WorldSetup.Name;
+
+            if (string.IsNullOrEmpty(newWorldName))
+                newWorldName = Loc.T("newworld.defaultname");
+
+            VoxelWorld world = VoxelWorld.Instance;
+            newSeedText = (world != null ? world.seed : 12345).ToString();
+        }
 
         GUILayout.Space(8f);
 
@@ -319,6 +346,95 @@ public class MainMenu : MonoBehaviour
         GUILayout.FlexibleSpace();
     }
 
+    // Kleines Erstellungsmenue: Weltname, Seed, Tutorial.
+    private void DrawNewWorld()
+    {
+        GUILayout.FlexibleSpace();
+
+        GUILayout.Label(Loc.T("newworld.title"), titleStyle);
+        GUILayout.Space(14f);
+
+        GUILayout.Label(Loc.T("newworld.name"), labelStyle);
+        newWorldName = GUILayout.TextField(newWorldName, 30, fieldStyle);
+
+        GUILayout.Space(10f);
+
+        GUILayout.Label(Loc.T("newworld.seed"), labelStyle);
+
+        GUILayout.BeginHorizontal();
+        newSeedText = GUILayout.TextField(newSeedText, 20, fieldStyle);
+
+        if (MenuNav.Button(Loc.T("newworld.random"), buttonStyle))
+            newSeedText = WorldSetup.RandomSeed().ToString();
+
+        GUILayout.EndHorizontal();
+
+        GUILayout.Label(Loc.T("newworld.seedhint"), labelStyle);
+
+        GUILayout.Space(14f);
+
+        if (MenuNav.Button(Loc.T("newworld.tutorial"), buttonStyle))
+        {
+            page = 5;
+            TutorialViewer.Open();
+        }
+
+        GUILayout.Space(8f);
+
+        if (MenuNav.Button(Loc.T("newworld.create"), buttonStyle))
+            CreateWorld();
+
+        GUILayout.Space(8f);
+
+        if (MenuNav.Button(Loc.T("mainmenu.back"), buttonStyle))
+            page = 0;
+
+        GUILayout.FlexibleSpace();
+    }
+
+    // Tutorial innerhalb des Erstellungsmenues.
+    private void DrawNewWorldTutorial()
+    {
+        TutorialViewer.Draw(labelStyle, buttonStyle);
+
+        GUILayout.Space(8f);
+
+        if (MenuNav.Button(Loc.T("mainmenu.back"), buttonStyle))
+            page = 4;
+    }
+
+    // Uebernimmt Name und Seed. Gleicher Seed wie die geladene Welt: einfach starten.
+    // Anderer Seed: Szene neu laden, die neue Welt entsteht dann mit diesem Seed.
+    private void CreateWorld()
+    {
+        string worldName = string.IsNullOrWhiteSpace(newWorldName) ? Loc.T("newworld.defaultname") : newWorldName.Trim();
+        int seed = WorldSetup.ParseSeed(newSeedText);
+
+        VoxelWorld world = VoxelWorld.Instance;
+
+        if (world == null || world.seed == seed)
+        {
+            WorldSetup.Name = worldName;
+            Close();
+            return;
+        }
+
+        // Die Szene muss unter File > Build Settings eingetragen sein, sonst laesst sie sich nicht neu laden.
+        int sceneIndex = SceneManager.GetActiveScene().buildIndex;
+
+        if (sceneIndex < 0)
+        {
+            Debug.LogError("Welt erstellen: Die Szene ist nicht in den Build Settings eingetragen, Seed kann nicht uebernommen werden.");
+            WorldSetup.Name = worldName;
+            Close();
+            return;
+        }
+
+        WorldSetup.Prepare(seed, worldName);
+        MenuNav.End();
+        SceneManager.LoadScene(sceneIndex);
+    }
+
     private static void Quit()
     {
 #if UNITY_EDITOR
@@ -352,7 +468,9 @@ public class MainMenu : MonoBehaviour
         {
             SaveSystem.SlotInfo info = SaveSystem.GetSlotInfo(slot);
 
-            GUILayout.Label(SaveSystem.SlotName(slot), labelStyle);
+            GUILayout.Label(
+                string.IsNullOrEmpty(info.worldName) ? SaveSystem.SlotName(slot) : SaveSystem.SlotName(slot) + " – " + info.worldName,
+                labelStyle);
 
             string text = info.exists
                 ? Loc.T("save.info", info.time,

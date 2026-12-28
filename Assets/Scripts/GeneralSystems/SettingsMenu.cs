@@ -1282,6 +1282,21 @@ public class SettingsMenu : MonoBehaviour
         if (machineInfoOn != GameSettings.ShowMachineInfo)
             GameSettings.ShowMachineInfo = machineInfoOn;
 
+        bool crosshairOn = MenuNav.Toggle(GameSettings.ShowCrosshair, Loc.T("settings.crosshair"), buttonStyle);
+
+        if (crosshairOn != GameSettings.ShowCrosshair)
+            GameSettings.ShowCrosshair = crosshairOn;
+
+        bool digSphereOn = MenuNav.Toggle(GameSettings.ShowDigSphere, Loc.T("settings.digsphere"), buttonStyle);
+
+        if (digSphereOn != GameSettings.ShowDigSphere)
+            GameSettings.ShowDigSphere = digSphereOn;
+
+        bool hudOn = MenuNav.Toggle(!GameSettings.HideHud, Loc.T("settings.hud"), buttonStyle);
+
+        if (hudOn == GameSettings.HideHud)
+            GameSettings.HideHud = !hudOn;
+
         GUILayout.Space(10f);
 
         // Vorschau mit der eingestellten Groesse
@@ -1291,6 +1306,20 @@ public class SettingsMenu : MonoBehaviour
         GUILayout.EndScrollView();
 
         GUILayout.Space(6f);
+
+        // ----- Info fuer Fehlermeldungen: Version, Seed, Weltname + Ordner mit Logdatei -----
+        VoxelWorld infoWorld = VoxelWorld.Instance;
+        string infoName = string.IsNullOrEmpty(WorldSetup.Name) ? "-" : WorldSetup.Name;
+
+        GUILayout.BeginHorizontal();
+        GUILayout.Label(Loc.T("settings.worldinfo", Application.version, infoWorld != null ? infoWorld.seed.ToString() : "-", infoName), labelStyle);
+
+        if (MenuNav.Button(Loc.T("settings.openlogs"), buttonStyle))
+            ErrorLogger.OpenFolder();
+
+        GUILayout.EndHorizontal();
+
+        GUILayout.Space(4f);
 
         // ----- Unten -----
         GUILayout.BeginHorizontal();

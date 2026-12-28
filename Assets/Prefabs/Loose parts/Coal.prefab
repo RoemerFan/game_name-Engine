@@ -47,7 +47,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   kind: 0
   metal: 
-  massKg: 0
+  massKg: 1
   comp: 
 --- !u!1001 &8833596796491358592
 PrefabInstance:
@@ -67,15 +67,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5144987691326124659, guid: da611d5e0a7082140aa97c9d9c5c07fd, type: 3}
       propertyPath: m_LocalPosition.x
-      value: -38.919945
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 5144987691326124659, guid: da611d5e0a7082140aa97c9d9c5c07fd, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -1.0928757
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 5144987691326124659, guid: da611d5e0a7082140aa97c9d9c5c07fd, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 14.754314
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 5144987691326124659, guid: da611d5e0a7082140aa97c9d9c5c07fd, type: 3}
       propertyPath: m_LocalRotation.w

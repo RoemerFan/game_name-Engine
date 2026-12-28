@@ -128,7 +128,7 @@ public class Pipe : MonoBehaviour
 
         // Optional: Hindernissen (Zug, Maschinen, Boden) ausweichen, statt hindurchzulaufen.
         if (avoidObstacles && !shaft)
-            path = AvoidObstacles(path, radius);
+            path = AvoidObstacles(path, radius, a, b);
 
         PathPoints = path.ToArray();
         TubeRadius = radius;
@@ -574,7 +574,7 @@ public class Pipe : MonoBehaviour
     // wie ein Seil, das sich um die Kante legt. Spieler zaehlen nicht. Die ersten und letzten Zentimeter bleiben am Port.
     // Grenzen: Es werden nur Collider beruecksichtigt, die Unity fuer Durchdringung berechnen kann
     // (Box, Kugel, Kapsel, konvexe Mesh-Collider); bei sehr tiefen Hindernissen kann die Leitung auf der falschen Seite landen.
-    private static List<Vector3> AvoidObstacles(List<Vector3> original, float radius)
+    private static List<Vector3> AvoidObstacles(List<Vector3> original, float radius, Port portA, Port portB)
     {
         if (original.Count < 3)
             return original;
@@ -602,6 +602,16 @@ public class Pipe : MonoBehaviour
         Vector3 startPoint = p[0];
         Vector3 endPoint = p[p.Count - 1];
         const float holdNearPort = 0.12f;
+
+        // Die beiden Maschinen, an denen das Kabel steckt, sind keine Hindernisse: Das Kabel liegt ohnehin an ihnen an,
+        // und Ausweichen aus der eigenen Maschine (oder dem Halter) ergaebe wilde Schleifen.
+        PlacedMachine machineA = portA != null ? portA.GetComponentInParent<PlacedMachine>() : null;
+        PlacedMachine machineB = portB != null ? portB.GetComponentInParent<PlacedMachine>() : null;
+
+        // Kein Punkt darf weiter als so viel (Meter) von seiner urspruenglichen Lage weg: Das Kabel soll nur
+        // ein Stueck ausweichen, nicht in grossen Bogen um alles herumlaufen.
+        const float maxDisplacement = 0.25f;
+        Vector3[] origin = p.ToArray();
 
         for (int iteration = 0; iteration < 14; iteration++)
         {
@@ -631,6 +641,11 @@ public class Pipe : MonoBehaviour
                         other.GetComponentInParent<RemotePlayer>() != null)
                         continue;
 
+                    PlacedMachine otherMachine = other.GetComponentInParent<PlacedMachine>();
+
+                    if (otherMachine != null && (otherMachine == machineA || otherMachine == machineB))
+                        continue;
+
                     Vector3 direction;
                     float distance;
 
@@ -640,6 +655,12 @@ public class Pipe : MonoBehaviour
                             out direction, out distance))
                     {
                         p[i] += direction * (distance + 0.003f);
+
+                        // Auslenkung begrenzen.
+                        Vector3 offset = p[i] - origin[i];
+
+                        if (offset.sqrMagnitude > maxDisplacement * maxDisplacement)
+                            p[i] = origin[i] + offset.normalized * maxDisplacement;
                     }
                 }
             }

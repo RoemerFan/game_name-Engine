@@ -36,6 +36,10 @@ Shader "Custom/VoxelTerrain"
         _DryTint ("Flecken: Trockenheit", Range(0, 1)) = 0.45
         // Gras und Erde werden stellenweise mit einer gedrehten, anders skalierten Kopie der Textur gemischt (0 = aus, 1 = voll).
         _BreakTiling ("Wiederholung aufbrechen", Range(0, 1)) = 1
+        // Dasselbe fuer Stein, Kohle und Erz (Felswaende wiederholen sich sonst deutlich).
+        _BreakTilingRock ("Fels/Kohle/Erz: Wiederholung aufbrechen", Range(0, 1)) = 1
+        // Stellenweise leichte Farbverschiebung des Gesteins (warm/kuehl), 0 = aus.
+        _RockTint ("Fels: Farbvariation", Range(0, 0.5)) = 0.18
     }
 
     SubShader
@@ -58,6 +62,8 @@ Shader "Custom/VoxelTerrain"
         float _MacroStrength;
         float _DryTint;
         float _BreakTiling;
+        float _BreakTilingRock;
+        float _RockTint;
 
         struct Input
         {
@@ -139,6 +145,23 @@ Shader "Custom/VoxelTerrain"
             return lerp(a, b, m * _BreakTiling);
         }
 
+        // Wie TriplanarVaried, aber mit eigener Staerke fuer Gestein (Stein, Kohle, Erz).
+        fixed3 TriplanarRock (sampler2D tex, float3 p, float3 dx, float3 dy, float3 blend, float m)
+        {
+            fixed3 a = Triplanar(tex, p, dx, dy, blend);
+
+            if (_BreakTilingRock < 0.01)
+                return a;
+
+            // Zweite Kopie: anders gedreht (um die Hochachse, plus Vertauschen der Achsen), damit auch Felswaende
+            // eine andere Kopie sehen als der Boden.
+            float3 q = RotScale(p.zyx) + 41.7;
+            float3 qdx = RotScale(dx.zyx);
+            float3 qdy = RotScale(dy.zyx);
+            fixed3 b = Triplanar(tex, q, qdx, qdy, blend);
+            return lerp(a, b, m * _BreakTilingRock);
+        }
+
         void surf (Input IN, inout SurfaceOutputStandard o)
         {
             // Mischung der drei Projektionsrichtungen
@@ -156,6 +179,12 @@ Shader "Custom/VoxelTerrain"
             // das reine alte Muster zeigen, neben Flaechen mit dem reinen neuen.
             float m = 0.25 + 0.45 * (VNoise(wp / (_MacroScale * 0.45) + 3.7) * 0.65 + VNoise(wp / (_MacroScale * 0.17) + 29.1) * 0.35);
             float macroVar = VNoise(wp / _MacroScale) * 0.6 + VNoise(wp / (_MacroScale * 0.31) + 11.1) * 0.4;
+
+            // Mischfaktor und Farbvariation fuer Gestein: Das Rauschen laeuft schraeg durch alle drei Achsen, damit auch
+            // senkrechte Felswaende keine Streifen bekommen (die Boden-Variante oben haengt nur von x und z ab).
+            float2 rq = float2(IN.worldPos.x + IN.worldPos.z * 0.63, IN.worldPos.y * 1.3 + (IN.worldPos.x - IN.worldPos.z) * 0.37);
+            float mRock = 0.2 + 0.6 * (VNoise(rq / (_MacroScale * 0.35) + 7.7) * 0.6 + VNoise(rq / (_MacroScale * 0.13) + 51.3) * 0.4);
+            float rockTone = VNoise(rq / (_MacroScale * 0.5) + 91.0);
 
             // Gewichte der fuenf Materialien; hoehere Schaerfe betont
             // das jeweils staerkste Material.
@@ -183,9 +212,9 @@ Shader "Custom/VoxelTerrain"
             float gs = max(0.1, _GrassScale);
             if (w[0] / total > 0.02) { albedo += TriplanarVaried(_GrassTex, p / gs, pdx / gs, pdy / gs, blend, m) * w[0]; usedWeight += w[0]; }
             if (w[1] / total > 0.02) { albedo += TriplanarVaried(_DirtTex,  p, pdx, pdy, blend, m) * w[1]; usedWeight += w[1]; }
-            if (w[2] / total > 0.02) { albedo += Triplanar(_StoneTex, p, pdx, pdy, blend) * w[2]; usedWeight += w[2]; }
-            if (w[3] / total > 0.02) { albedo += Triplanar(_CoalTex,  p, pdx, pdy, blend) * w[3]; usedWeight += w[3]; }
-            if (w[4] / total > 0.02) { albedo += Triplanar(_IronTex,  p, pdx, pdy, blend) * w[4]; usedWeight += w[4]; }
+            if (w[2] / total > 0.02) { albedo += TriplanarRock(_StoneTex, p, pdx, pdy, blend, mRock) * w[2]; usedWeight += w[2]; }
+            if (w[3] / total > 0.02) { albedo += TriplanarRock(_CoalTex,  p, pdx, pdy, blend, mRock) * w[3]; usedWeight += w[3]; }
+            if (w[4] / total > 0.02) { albedo += TriplanarRock(_IronTex,  p, pdx, pdy, blend, mRock) * w[4]; usedWeight += w[4]; }
 
             albedo /= max(usedWeight, 0.0001);
 
@@ -194,6 +223,12 @@ Shader "Custom/VoxelTerrain"
             float3 dry = float3(1.14, 1.0, 0.72);
             albedo *= lerp(1.0 - _MacroStrength, 1.0 + _MacroStrength, macroVar);
             albedo = lerp(albedo, albedo * dry, saturate((macroVar - 0.45) * 2.2) * _DryTint * grassShare);
+
+            // Gestein: stellenweise leicht warm oder kuehl getoent (nicht bei Gras).
+            float rockShare = 1.0 - grassShare;
+            float3 warm = float3(1.06, 1.0, 0.9);
+            float3 cool = float3(0.92, 0.97, 1.06);
+            albedo *= lerp(float3(1, 1, 1), lerp(cool, warm, rockTone), _RockTint * 2.0 * rockShare);
 
             o.Albedo = albedo;
             o.Metallic = 0;

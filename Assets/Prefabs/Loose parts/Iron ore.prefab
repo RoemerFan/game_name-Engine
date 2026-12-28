@@ -47,7 +47,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   kind: 1
   metal: 
-  massKg: 0
+  massKg: 1
   comp: 
 --- !u!1001 &4418413854419070594
 PrefabInstance:

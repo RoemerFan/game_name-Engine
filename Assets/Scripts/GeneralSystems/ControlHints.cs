@@ -21,7 +21,7 @@ public class ControlHints : MonoBehaviour
 
     private void OnGUI()
     {
-        if (!GameSettings.ShowControlHints || SettingsMenu.IsOpen || BuildingSystem.IsMenuOpen)
+        if (!GameSettings.ShowControlHints || GameSettings.HideHud || SettingsMenu.IsOpen || BuildingSystem.IsMenuOpen)
             return;
 
         // Nur im Spiel mit gesperrter Maus (nicht in Menues).

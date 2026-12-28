@@ -46,6 +46,7 @@ public class NetItem : MonoBehaviour
     private Vector3 sentPos;
     private Quaternion sentRot;
     private float sentLiters;
+    private string sentComp = "";
 
     public float Liters
     {
@@ -56,6 +57,17 @@ public class NetItem : MonoBehaviour
                 canister.Liters = value;
             else if (tool != null)
                 tool.Durability = value;
+        }
+    }
+
+    // Zusammensetzung des Treibstoffs im Kanister (Text, siehe FuelMix). Leer bei anderen Gegenstaenden.
+    public string Comp
+    {
+        get { return canister != null ? canister.CompositionText : ""; }
+        set
+        {
+            if (canister != null)
+                canister.CompositionText = value ?? "";
         }
     }
 
@@ -211,7 +223,7 @@ public class NetItem : MonoBehaviour
         if (Quaternion.Angle(transform.rotation, sentRot) > 0.3f)
             return true;
 
-        return Mathf.Abs(Liters - sentLiters) > 0.01f;
+        return Mathf.Abs(Liters - sentLiters) > 0.01f || Comp != sentComp;
     }
 
     public void MarkSent()
@@ -219,6 +231,7 @@ public class NetItem : MonoBehaviour
         sentPos = transform.position;
         sentRot = transform.rotation;
         sentLiters = Liters;
+        sentComp = Comp;
     }
 }
 
@@ -693,6 +706,7 @@ public static class NetItems
                     NetIO.Write(w, item.transform.position);
                     NetIO.Write(w, item.transform.rotation);
                     w.Write(item.Liters);
+                    w.Write(item.Comp ?? "");
 
                     item.MarkSent();
                 }
@@ -908,6 +922,7 @@ public static class NetItems
             Vector3 position = NetIO.ReadVector3(r);
             Quaternion rotation = NetIO.ReadQuaternion(r);
             float liters = r.ReadSingle();
+            string comp = r.ReadString();
 
             NetItem item = Find(id);
 
@@ -931,6 +946,7 @@ public static class NetItems
 
             item.SetTarget(position, rotation);
             item.Liters = liters;
+            item.Comp = comp;
         }
     }
 }

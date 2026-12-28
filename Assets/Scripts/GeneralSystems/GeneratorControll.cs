@@ -10,8 +10,10 @@ public enum GeneratorControlType
 // Einzelnes Bedienelement am Generator (z. B. Reissleine, Kurbel, Stopp-Knopf).
 // Leeres Kind-Objekt an die Stelle im Modell setzen, kleinen Box Collider
 // (Is Trigger) und dieses Skript dranhaengen, Typ waehlen.
-public class GeneratorControl : MonoBehaviour, IInteractable
+public class GeneratorControl : MonoBehaviour, IInteractable, IInteractPriority
 {
+    public int InteractPriority { get { return 1; } }
+
     [SerializeField] private DieselGenerator generator;
     [SerializeField] private GeneratorControlType type;
 
