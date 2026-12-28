@@ -23,7 +23,7 @@ jobs:
       - name: Run shop watcher
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-        run: python shop_watcher.py
+        run: python Fortnite_Shop_Tracker.py
  
       - name: Save state file if changed
         run: |
