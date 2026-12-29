@@ -34,6 +34,17 @@ public class CoalPickup : MonoBehaviour
 
     private static CoalPickup instance;   // der lokale Spieler (fuer HoldItem)
 
+    [Header("Zweite Hand (z. B. Taschenlampe)")]
+    [Tooltip("Mindestabstand zur Mitte in Metern, mit dem ein Gegenstand in der zweiten Hand seitlich gehalten wird.")]
+    [SerializeField] private float offHandSide = 0.22f;
+
+    // Gegenstand in der zweiten Hand (oder null).
+    public static CollectibleCoal OffHandItem { get; private set; }
+
+    private GameObject offGo;
+    private Rigidbody offRigidbody;
+    private Collider[] offColliders;
+
     private GameObject heldCoal;
     private CollectibleCoal heldItem;   // enthaelt die Einstellungen fuer Haltewinkel und -position
     private Rigidbody heldRigidbody;
@@ -102,6 +113,10 @@ public class CoalPickup : MonoBehaviour
             takeTimer -= Time.deltaTime;
             NetItem given = heldCoal == null ? NetItems.HeldByMeItem() : null;
 
+            // Den Gegenstand in der zweiten Hand nicht mit dem Entnommenen verwechseln.
+            if (given != null && offGo != null && given.gameObject == offGo)
+                given = null;
+
             if (given != null)
             {
                 BeginHold(given.GetComponent<CollectibleCoal>());
@@ -113,6 +128,9 @@ public class CoalPickup : MonoBehaviour
             }
         }
 
+        // Zweite Hand: Gegenstand wechseln bzw. Lampe schalten.
+        HandleOffHand();
+
         // Sanft ablegen (R / R1): dorthin, wohin man zielt, ohne Schwung.
         if (heldCoal != null && GameInput.Pressed(GameAction.Place, placeKey))
         {
@@ -123,6 +141,14 @@ public class CoalPickup : MonoBehaviour
         // Loslassen an Ort und Stelle (Q / L1): ohne Kraft, genau dort, wo er schwebt.
         if (heldCoal != null && GameInput.Pressed(GameAction.Release, releaseKey))
         {
+            DropCoal(false, true);
+            return;
+        }
+
+        // Q bei leerer Haupthand: den Gegenstand der zweiten Hand loslassen.
+        if (heldCoal == null && offGo != null && GameInput.Pressed(GameAction.Release, releaseKey))
+        {
+            MoveOffHandToMain();
             DropCoal(false, true);
             return;
         }
@@ -144,6 +170,16 @@ public class CoalPickup : MonoBehaviour
 
     private void LateUpdate()
     {
+        // Gegenstand der zweiten Hand mitfuehren (oder vergessen, wenn er verbraucht wurde).
+        if (offGo == null && OffHandItem != null)
+            ClearOffHand();
+
+        if (offGo != null && playerCamera != null)
+        {
+            Transform c = playerCamera.transform;
+            offGo.transform.SetPositionAndRotation(HoldPosition(c, OffHandItem, true), HoldRotation(c, OffHandItem, true));
+        }
+
         if (heldCoal == null || playerCamera == null)
             return;
 
@@ -156,24 +192,134 @@ public class CoalPickup : MonoBehaviour
     }
 
     // Position in der Hand: vor der Kamera plus die Verschiebung des Gegenstands ("Hold Offset").
-    private Vector3 HoldPosition(Transform cam, CollectibleCoal item)
+    // offHand = true: die zweite Hand (auf der anderen Seite als die Haupthand). Linkshaender spiegeln alles.
+    private Vector3 HoldPosition(Transform cam, CollectibleCoal item, bool offHand = false)
     {
         Vector3 offset = item != null ? item.holdOffset : Vector3.zero;
+
+        // Haupthand: Rechtshaender rechts (+X), Linkshaender links (-X).
+        float mainSign = GameSettings.LeftHanded ? -1f : 1f;
+
+        if (offHand)
+        {
+            // Zweite Hand: gegenueber, mit mindestens "Off Hand Side" Abstand zur Mitte.
+            offset.x = -mainSign * Mathf.Max(Mathf.Abs(offset.x), offHandSide);
+        }
+        else
+        {
+            offset.x *= mainSign;
+        }
 
         return cam.TransformPoint(new Vector3(0f, holdHeight, holdDistance) + offset);
     }
 
     // Drehung in der Hand: Blickrichtung (oder nur die Links/Rechts-Drehung) plus "Hold Euler".
-    private Quaternion HoldRotation(Transform cam, CollectibleCoal item)
+    private Quaternion HoldRotation(Transform cam, CollectibleCoal item, bool offHand = false)
     {
         if (item == null)
             return cam.rotation;
+
+        // Spiegeln, wenn die Hand links ist: Rechtshaender-Haupthand und Linkshaender-Zweithand sind "rechts".
+        bool mirror = offHand ? !GameSettings.LeftHanded : GameSettings.LeftHanded;
+        Vector3 euler = item.holdEuler;
+
+        if (mirror)
+        {
+            euler.y = -euler.y;
+            euler.z = -euler.z;
+        }
 
         Quaternion baseRotation = item.holdFollowsPitch
             ? cam.rotation
             : Quaternion.Euler(0f, cam.eulerAngles.y, 0f);
 
-        return baseRotation * Quaternion.Euler(item.holdEuler);
+        return baseRotation * Quaternion.Euler(euler);
+    }
+
+    // ---------- Zweite Hand ----------
+
+    private void HandleOffHand()
+    {
+        if (BuildingSystem.IsBuildingActive || Cursor.lockState != CursorLockMode.Locked)
+            return;
+
+        // Benutzen (Taschenlampe an/aus).
+        if (offGo != null && GameInput.Pressed(GameAction.OffHandUse, KeyCode.V))
+        {
+            Flashlight lamp = offGo.GetComponent<Flashlight>();
+
+            if (lamp != null)
+                lamp.ToggleOn();
+        }
+
+        if (!GameInput.Pressed(GameAction.OffHand, KeyCode.Z))
+            return;
+
+        bool mainCapable = heldItem != null && heldItem.OffHandCapable;
+
+        if (heldCoal != null && offGo == null)
+        {
+            // Haupthand -> zweite Hand (nur Gegenstaende, die das duerfen).
+            if (mainCapable)
+                MoveMainToOffHand();
+        }
+        else if (heldCoal == null && offGo != null)
+        {
+            // Zweite Hand -> Haupthand.
+            MoveOffHandToMain();
+        }
+        else if (heldCoal != null && offGo != null && mainCapable)
+        {
+            // Beide voll: tauschen.
+            GameObject mGo = heldCoal;
+            CollectibleCoal mItem = heldItem;
+            Rigidbody mRb = heldRigidbody;
+            Collider[] mCols = heldColliders;
+
+            MoveOffHandToMainRaw();
+            offGo = mGo;
+            OffHandItem = mItem;
+            offRigidbody = mRb;
+            offColliders = mCols;
+        }
+    }
+
+    private void MoveMainToOffHand()
+    {
+        offGo = heldCoal;
+        OffHandItem = heldItem;
+        offRigidbody = heldRigidbody;
+        offColliders = heldColliders;
+
+        heldCoal = null;
+        heldItem = null;
+        heldRigidbody = null;
+        heldColliders = null;
+        LocalHeldItem = null;
+    }
+
+    private void MoveOffHandToMain()
+    {
+        MoveOffHandToMainRaw();
+    }
+
+    private void MoveOffHandToMainRaw()
+    {
+        heldCoal = offGo;
+        heldItem = OffHandItem;
+        heldRigidbody = offRigidbody;
+        heldColliders = offColliders;
+        LocalHeldItem = heldItem;
+
+        ClearOffHand();
+    }
+
+    private void ClearOffHand()
+    {
+        offGo = null;
+        OffHandItem = null;
+        offRigidbody = null;
+        offColliders = null;
     }
 
     private void TryPickupCoal()
@@ -194,6 +340,12 @@ public class CoalPickup : MonoBehaviour
 
         CollectibleCoal coal =
             hit.collider.GetComponentInParent<CollectibleCoal>();
+
+        // Korb: Wer auf den Inhalt zielt, nimmt ein Stueck heraus (statt den Korb aufzuheben).
+        Basket basket = coal as Basket;
+
+        if (basket != null && basket.TakesItemsFrom(hit.collider))
+            coal = null;
 
         // Kein loser Gegenstand getroffen: Vielleicht ein Lager (Schubkarre, Tender)?
         // Dann kommt das oberste Stueck direkt in die Hand.

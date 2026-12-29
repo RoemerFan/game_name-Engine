@@ -120,6 +120,10 @@ public class ConveyorBelt : MonoBehaviour, IPowerConsumer, IShaftDriven
 
     private void Awake()
     {
+        // Verbinden von Baendern beim Bauen (siehe BeltLink).
+        if (GetComponent<BeltLink>() == null)
+            gameObject.AddComponent<BeltLink>();
+
         if (surface == null)
         {
             foreach (BoxCollider box in GetComponentsInChildren<BoxCollider>(true))

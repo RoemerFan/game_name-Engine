@@ -9,6 +9,13 @@ public interface IInteractPriority
 
 // Auf den Spieler haengen. Mit dem Fadenkreuz auf einen Schalter oder eine
 // Sicherung zeigen und die Taste druecken.
+// Optional: Ein Ziel kann sich "abschalten" (z. B. die Handkurbel am Generator auf Raedern: Dort greift die Taste
+// stattdessen den Karren, solange nicht auf ein eigenes Bedienelement gezielt wird).
+public interface IInteractSuppress
+{
+    bool SuppressInteract { get; }
+}
+
 public class PlayerInteractor : MonoBehaviour
 {
     [SerializeField] private KeyCode interactKey = KeyCode.F;
@@ -21,6 +28,10 @@ public class PlayerInteractor : MonoBehaviour
     [SerializeField] private Camera playerCamera;
 
     private IInteractable current;
+
+    // Zielt der Spieler gerade auf ein eigenes Bedienelement (Prioritaet > 0, z. B. Hebel am Generator)?
+    // Der Karren-Griff (CartPusher) greift dann nicht zusaetzlich.
+    public static bool AimsAtControl { get; private set; }
 
     private void Start()
     {
@@ -39,10 +50,14 @@ public class PlayerInteractor : MonoBehaviour
         if (Cursor.lockState != CursorLockMode.Locked)
         {
             current = null;
+            AimsAtControl = false;
             return;
         }
 
         current = FindInteractable();
+
+        IInteractPriority aimedPriority = current as IInteractPriority;
+        AimsAtControl = aimedPriority != null && aimedPriority.InteractPriority > 0;
 
         if (current != null && GameInput.Pressed(GameAction.Interact, interactKey))
             NetSync.Interact(current);
@@ -75,6 +90,12 @@ public class PlayerInteractor : MonoBehaviour
         {
             IInteractable target =
                 hit.collider.GetComponentInParent<IInteractable>();
+
+            // Abgeschaltete Ziele (siehe IInteractSuppress) zaehlen wie feste Flaechen ohne Schalter.
+            IInteractSuppress suppress = target as IInteractSuppress;
+
+            if (suppress != null && suppress.SuppressInteract)
+                target = null;
 
             if (target != null)
             {

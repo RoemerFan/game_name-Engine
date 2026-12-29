@@ -76,7 +76,9 @@ public enum GameAction
     Confirm,
     Back,
     Tutorial,           // Tutorial oeffnen (neu hinten angehaengt, damit gespeicherte Belegungen gueltig bleiben)
-    MonitorEdit         // Netzanzeige (F3) mit der Maus bedienen
+    MonitorEdit,        // Netzanzeige (F3) mit der Maus bedienen
+    OffHand,            // Gegenstand in die andere Hand nehmen / zurueck (z. B. Taschenlampe)
+    OffHandUse          // Gegenstand in der anderen Hand benutzen (Taschenlampe an/aus)
 }
 
 // Knoepfe des Controllers (fuer die Belegung in den Einstellungen).
@@ -201,6 +203,8 @@ public static class GameInput
             case GameAction.GridAnchor: return KeyCode.C;
             case GameAction.Tutorial: return KeyCode.T;
             case GameAction.MonitorEdit: return KeyCode.F4;
+            case GameAction.OffHand: return KeyCode.Z;
+            case GameAction.OffHandUse: return KeyCode.V;
             case GameAction.PipeMode: return KeyCode.L;
             case GameAction.Remove: return KeyCode.X;
             case GameAction.TrackTool: return KeyCode.K;
@@ -253,6 +257,8 @@ public static class GameInput
             case GameAction.Confirm: return PadBtn.South;
             case GameAction.Back: return PadBtn.East;
             case GameAction.Jump: return PadBtn.South;
+            case GameAction.OffHand: return PadBtn.RightStick;
+            case GameAction.OffHandUse: return PadBtn.DpadDown;
 
             // Gleis-Werkzeug (gilt nur, solange es eingeschaltet ist)
             case GameAction.TrackParallel: return PadBtn.DpadUp;

@@ -488,6 +488,10 @@ public class BuildingSystem : MonoBehaviour
             return;
         }
 
+        // Foerderbaender: Ende an Ende an ein anderes Band einrasten (linke ALT-Taste = frei bauen).
+        if (TryLinkBelt(hit))
+            return;
+
         // Montage auf Maschinen, Schraegen, Waenden und Decken: Das Teil richtet sich an der Flaeche aus.
         if (currentRules != null && currentRules.allowOnMachines && currentRules.alignToSurface
             && hit.normal.y >= currentRules.minUpNormal && hit.normal.y < 0.98f
@@ -583,6 +587,39 @@ public class BuildingSystem : MonoBehaviour
         SetPreviewColor(
             canPlace ? validColor : invalidColor
         );
+    }
+
+    // Rastet ein Foerderband mit seinem Ende an das freie Ende eines schon stehenden Bandes (siehe BeltLink).
+    bool TryLinkBelt(RaycastHit hit)
+    {
+        if (preview == null || Input.GetKey(KeyCode.LeftAlt))
+            return false;
+
+        BeltLink mine = preview.GetComponent<BeltLink>();
+
+        if (mine == null)
+            return false;
+
+        Vector3 pos;
+        Quaternion rot;
+
+        if (!mine.TrySnap(hit.point, out pos, out rot))
+            return false;
+
+        preview.transform.SetPositionAndRotation(pos, rot);
+
+        Vector3 center = pos + rot * localBoundsCenter;
+
+        Collider[] overlaps = Physics.OverlapBox(
+            center,
+            localBoundsExtents * 0.95f,
+            rot,
+            1 << machinesLayer,
+            QueryTriggerInteraction.Ignore);
+
+        canPlace = overlaps.Length == 0;
+        SetPreviewColor(canPlace ? validColor : invalidColor);
+        return true;
     }
 
     // Vorschau auf einer beliebig geneigten Flaeche (siehe PlacementRules: Allow On Machines / Align To Surface).

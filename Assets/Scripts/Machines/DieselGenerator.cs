@@ -14,11 +14,33 @@ using UnityEngine.Events;
 // Port (Power), ein Kind mit FuelInlet. Optional: GeneratorControl-Kinder fuer
 // Reissleine, Kurbel und Stopp-Knopf. Ohne diese bedient man alles direkt am
 // Gehaeuse (F).
-public class DieselGenerator : MonoBehaviour, IPowerProducer, IInteractable, IInteractPriority, ISaveable
+public class DieselGenerator : MonoBehaviour, IPowerProducer, IInteractable, IInteractPriority, IInteractSuppress, ISaveable
 {
     // Das Gehaeuse selbst hat niedrige Prioritaet: Einzelne Bedienelemente (Reissleine, Kurbel, Stopp, Umbau-Schalter)
     // gewinnen beim Zielen, auch wenn eine grosse Zone (Einfuellzone) davor liegt.
     public int InteractPriority { get { return -1; } }
+
+    // Steht der Generator auf Raedern (Wheelbarrow) und hat eigene Bedienelemente (GeneratorControl), dann
+    // gehoert die Taste F am Gehaeuse dem Karren-Griff; Kurbeln/Starten laeuft ueber die Bedienelemente.
+    private Wheelbarrow cart;
+    private bool cartChecked;
+
+    public bool SuppressInteract
+    {
+        get
+        {
+            if (!cartChecked)
+            {
+                cartChecked = true;
+                cart = GetComponent<Wheelbarrow>();
+
+                if (cart != null && GetComponentInChildren<GeneratorControl>(true) == null)
+                    cart = null;   // keine Bedienelemente: dann bleibt das Gehaeuse bedienbar
+            }
+
+            return cart != null && cart.enabled;
+        }
+    }
 
     [Header("Motor")]
     [SerializeField] private float ratedPowerKW = 12f;

@@ -132,7 +132,8 @@ public class ItemStorage : MonoBehaviour, ISaveable
         {
             CollectibleCoal item = buffer[i].GetComponentInParent<CollectibleCoal>();
 
-            if (item == null || item is FuelCanister || item is DigTool)
+            if (item == null || item is FuelCanister || item is DigTool || item is Basket ||
+                item.GetComponentInParent<ItemStorage>() == this)
                 continue;
 
             if (found == null)

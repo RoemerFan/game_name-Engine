@@ -95,6 +95,16 @@ public class Flashlight : CollectibleCoal, IInteractable, ISaveable
     // Linksklick schaltet die Lampe: Die blosse Hand soll dabei nicht graben.
     public override bool UsesPrimary { get { return true; } }
 
+    // Die Lampe darf in der zweiten Hand gehalten werden (Taste "Zweite Hand").
+    public override bool OffHandCapable { get { return true; } }
+
+    // Ein-/Ausschalten von aussen (z. B. Taste fuer die zweite Hand).
+    public void ToggleOn()
+    {
+        on = !on;
+        PowerGrid.TopologyChanged();
+    }
+
     // Wird vom Verbraucher-Teil abgefragt.
     public float DemandKW { get { return on ? ratedPowerKW : 0f; } }
 

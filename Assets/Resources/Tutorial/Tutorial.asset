@@ -14,9 +14,23 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   languageCode: 
   pages:
-  - image: {fileID: 0}
-    note: 
-  - image: {fileID: 0}
-    note: 
-  - image: {fileID: 0}
-    note: 
+  - image: {fileID: 2800000, guid: 32812dd6175be0247ab7350948337f56, type: 3}
+    note: Beginning #1-images-0
+  - image: {fileID: 2800000, guid: 1c6b7c8cac897914cab1650eec3bda3e, type: 3}
+    note: Beginning #1-images-1
+  - image: {fileID: 2800000, guid: fb74d49fc952a4d489fd7da54d2522bf, type: 3}
+    note: Beginning #1-images-2
+  - image: {fileID: 2800000, guid: d473ff2eb8284c049bb439ca191062b5, type: 3}
+    note: Beginning #1-images-3
+  - image: {fileID: 2800000, guid: c1d4803462964684bbecdbb33bd264bb, type: 3}
+    note: Beginning #1-images-4
+  - image: {fileID: 2800000, guid: 3ec466438c856874fa7f12e98f085f33, type: 3}
+    note: Beginning #1-images-5
+  - image: {fileID: 2800000, guid: 472cdc241ffcf28459de1872b46d4a42, type: 3}
+    note: Beginning #1-images-6
+  - image: {fileID: 2800000, guid: 4a98a970db114bf4a851d2d9bc99575a, type: 3}
+    note: Beginning #1-images-7
+  - image: {fileID: 2800000, guid: 2c104a0715e983f48bd70d055ab8c5b9, type: 3}
+    note: Beginning #1-images-8
+  - image: {fileID: 2800000, guid: e9ba8b8860c1dab4ca45717c301fd7c9, type: 3}
+    note: Beginning #1-images-9

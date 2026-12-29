@@ -119,6 +119,10 @@ public class CartPusher : MonoBehaviour
         if (!Physics.Raycast(ray, out RaycastHit hit, reachDistance, ~0, QueryTriggerInteraction.Ignore))
             return null;
 
+        // Zielt man auf einen Hebel/Schalter (z. B. am Generator), wird nicht gleichzeitig gegriffen.
+        if (PlayerInteractor.AimsAtControl)
+            return null;
+
         Wheelbarrow wb = hit.collider.GetComponentInParent<Wheelbarrow>();
 
         if (wb == null || !wb.enabled || wb.IsPushed)

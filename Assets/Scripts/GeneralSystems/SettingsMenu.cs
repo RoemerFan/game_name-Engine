@@ -538,6 +538,8 @@ public class SettingsMenu : MonoBehaviour
         AddBind(l, "keys.f.pause", GameAction.Pause, 0);
         AddBind(l, "keys.f.tutorial", GameAction.Tutorial, 0);
         AddBind(l, "keys.f.monitoredit", GameAction.MonitorEdit, 0);
+        AddBind(l, "keys.f.offhand", GameAction.OffHand, 0);
+        AddBind(l, "keys.f.offhanduse", GameAction.OffHandUse, 0);
         AddBind(l, "keys.f.quicksave", GameAction.QuickSave, 0);
         AddBind(l, "keys.f.quickload", GameAction.QuickLoad, 0);
         AddBind(l, "keys.f.timeskip", GameAction.TimeSkip, 0);
@@ -1281,6 +1283,11 @@ public class SettingsMenu : MonoBehaviour
 
         if (machineInfoOn != GameSettings.ShowMachineInfo)
             GameSettings.ShowMachineInfo = machineInfoOn;
+
+        bool leftHandedOn = MenuNav.Toggle(GameSettings.LeftHanded, Loc.T("settings.lefthanded"), buttonStyle);
+
+        if (leftHandedOn != GameSettings.LeftHanded)
+            GameSettings.LeftHanded = leftHandedOn;
 
         bool crosshairOn = MenuNav.Toggle(GameSettings.ShowCrosshair, Loc.T("settings.crosshair"), buttonStyle);
 

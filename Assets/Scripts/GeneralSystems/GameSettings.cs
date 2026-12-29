@@ -157,6 +157,16 @@ public static class GameSettings
         set { PlayerPrefs.SetInt(CrosshairKey, value ? 1 : 0); }
     }
 
+    // Linkshaender: Gegenstaende werden in der linken Hand (links im Bild) gehalten, die zweite Hand ist rechts.
+    public const bool DefaultLeftHanded = false;
+    const string LeftHandedKey = "Settings.LeftHanded";
+
+    public static bool LeftHanded
+    {
+        get { return PlayerPrefs.GetInt(LeftHandedKey, DefaultLeftHanded ? 1 : 0) != 0; }
+        set { PlayerPrefs.SetInt(LeftHandedKey, value ? 1 : 0); }
+    }
+
     // Kugel, die beim Abbauen die Grabstelle zeigt.
     public const bool DefaultShowDigSphere = true;
     const string DigSphereKey = "Settings.ShowDigSphere";
@@ -304,6 +314,7 @@ public static class GameSettings
         AutoSaveOnMenu = DefaultAutoSaveOnMenu;
         ShowControlHints = DefaultShowControlHints;
         ShowMachineInfo = DefaultShowMachineInfo;
+        LeftHanded = DefaultLeftHanded;
         ShowCrosshair = DefaultShowCrosshair;
         ShowDigSphere = DefaultShowDigSphere;
         HideHud = DefaultHideHud;

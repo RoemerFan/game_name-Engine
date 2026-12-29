@@ -20,6 +20,13 @@ public class CollectibleCoal : MonoBehaviour
              "(sinnvoll fuer Leitern und lange Teile).")]
     public bool holdFollowsPitch = true;
 
+    // Darf dieser Gegenstand zusaetzlich in der ZWEITEN Hand gehalten werden (Taschenlampe)? Dann bleibt die
+    // Haupthand frei (graben, andere Gegenstaende tragen).
+    public virtual bool OffHandCapable
+    {
+        get { return false; }
+    }
+
     // Benutzt dieser Gegenstand in der Hand die linke Maustaste selbst (Axt, Taschenlampe ...)?
     // Dann graebt die blosse Hand dabei nicht (der VoxelDigger prueft das).
     public virtual bool UsesPrimary
