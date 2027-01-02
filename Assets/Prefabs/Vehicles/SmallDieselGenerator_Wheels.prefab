@@ -26,7 +26,7 @@ Transform:
   m_GameObject: {fileID: 740423909332672149}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -24.864868, y: 0.995, z: 28.8075}
+  m_LocalPosition: {x: -24.864868, y: 0.995, z: 27.86}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -48,7 +48,7 @@ MonoBehaviour:
   centerOnStart: 1
   keepX: 0
   keepY: 1
-  keepZ: 0
+  keepZ: 1
 --- !u!1 &2437568361220583944
 GameObject:
   m_ObjectHideFlags: 0
@@ -141,6 +141,92 @@ SphereCollider:
   serializedVersion: 3
   m_Radius: 0.15
   m_Center: {x: 0, y: 0, z: 0}
+--- !u!1 &4628123757233140324
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1080028653908297827}
+  - component: {fileID: 3777315755208475153}
+  - component: {fileID: 8640463513299171527}
+  - component: {fileID: 3291276013796706614}
+  m_Layer: 0
+  m_Name: Crank Handle
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1080028653908297827
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4628123757233140324}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -23.458618, y: 2.19, z: 28.67625}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 5753017308989470444}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &3777315755208475153
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4628123757233140324}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ecf4d05d058be34c94ebf25b4d5c2ff, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  target: {fileID: 341493335416069896}
+  centerOnStart: 1
+  keepX: 0
+  keepY: 0
+  keepZ: 0
+--- !u!65 &8640463513299171527
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4628123757233140324}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.7, y: 0.7, z: 0.7}
+  m_Center: {x: 0, y: 0, z: 0}
+--- !u!114 &3291276013796706614
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4628123757233140324}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 20d5802a034a7c945b80b54e6e5228b6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  generator: {fileID: 2976144478926428229}
+  type: 1
 --- !u!1 &4655229804970579460
 GameObject:
   m_ObjectHideFlags: 0
@@ -516,6 +602,7 @@ Transform:
   - {fileID: 5822403900492034460}
   - {fileID: 5603590118033318724}
   - {fileID: 7596317227113823166}
+  - {fileID: 1080028653908297827}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &56087301622707681
@@ -553,6 +640,7 @@ MonoBehaviour:
   engineKind: 0
   allowEngineSwap: 1
   swapSwitchPosition: {x: 0.45, y: 0.35, z: 0.45}
+  fuelTypeSwitch: {fileID: 0}
   autoFuelZone: 1
   fuelZoneCenter: {x: 0, y: 0.9, z: 0.6}
   fuelZoneSize: {x: 0.7, y: 0.6, z: 0.7}
@@ -623,10 +711,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a55ebd8300cb76541be76a78ac25b9fb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  frontAxis: 0
-  extraYaw: 90
+  frontAxis: 4
+  extraYaw: 0
   handlePoint: {fileID: 4400751101468477106}
-  wheelPoint: {fileID: 0}
+  wheelPoint: {fileID: 5413324442629154721}
   wheel: {fileID: 0}
   wheelAxis: {x: 1, y: 0, z: 0}
   wheelRadius: 0.2
@@ -1402,7 +1490,7 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 0.00065000006, y: 0.00080000027, z: 0.00014999999}
+  m_Size: {x: 0.0006500001, y: 0.0008000003, z: 0.0007}
   m_Center: {x: 0.001875001, y: 0.001925006, z: 0.0012000002}
 --- !u!1 &9073768881600424664 stripped
 GameObject:

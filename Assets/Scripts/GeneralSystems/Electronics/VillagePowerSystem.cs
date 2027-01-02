@@ -131,6 +131,21 @@ public class VillagePowerSystem : MonoBehaviour
         return n;
     }
 
+    // Wie viele Gebaeude dieses Dorfes sind schon am Stromnetz (Ausbaustufe > 0)?
+    public static int ConnectedCount(int villageId)
+    {
+        string prefix = villageId.ToString(CultureInfo.InvariantCulture) + "_";
+        int n = 0;
+
+        foreach (KeyValuePair<string, PowerRecord> pair in records)
+        {
+            if (pair.Value.level > 0 && pair.Key.StartsWith(prefix))
+                n++;
+        }
+
+        return n;
+    }
+
     // Einnahmen sammeln; sie werden alle paar Sekunden gebucht.
     public void AddIncome(float amount)
     {

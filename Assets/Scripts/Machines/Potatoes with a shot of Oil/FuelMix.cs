@@ -45,6 +45,28 @@ public static class FuelMix
     // Standard-Benzin (fuer spaetere Benzin-Verkaeufer).
     public static readonly float[] StandardPetrol = { 3f, 93f, 1f, 1f, 0.5f, 1.5f };
 
+    // Dichte in kg pro Liter je Bestandteil: D, B, W, T, S, H.
+    private static readonly float[] densities = { 0.84f, 0.74f, 0.9f, 1.02f, 1.2f, 1.0f };
+
+    // Dichte der Mischung (kg/l). Die Anteile sind Massenprozent, daher gilt: 1/Dichte = Summe(Anteil / Dichte).
+    public static float Density(float[] mix)
+    {
+        if (mix == null || mix.Length < Count)
+            return 0.84f;
+
+        float total = 0f;
+        float volume = 0f;
+
+        for (int i = 0; i < Count; i++)
+        {
+            float w = Mathf.Max(0f, mix[i]);
+            total += w;
+            volume += w / densities[i];
+        }
+
+        return volume > 0.0001f ? total / volume : 0.84f;
+    }
+
     public static float[] Standard()
     {
         return (float[])StandardDiesel.Clone();

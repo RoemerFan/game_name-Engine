@@ -73,6 +73,14 @@ public class VillagePart
     public bool groundPrepared;   // nur bei Minen: Boden wurde schon eingeebnet
     public Vector3 trackDir;      // nur Bahnsteig: Richtung (Welt) vom Bahnsteig zum Gleis
     public bool ownHeight;        // Teil steht auf eigener Hoehe (pos.y) statt auf dem Dorfniveau (Minen-Haltestelle)
+
+    // Wachstum (siehe VillageExpansion): grown = erst im Spiel entstanden (nicht aus dem Seed). built = steht (sonst
+    // Baustelle bis buildEnd). removed = wurde abgerissen.
+    public bool grown;
+    public bool built = true;
+    public bool removed;
+    public double buildEnd;
+    public float buildDuration;
 }
 
 // Haltestelle an einer Dorfmine: ein kurzes Gleis mit Bahnsteig neben der Verladestation.
@@ -156,7 +164,7 @@ public class VillagePlan
 //    und wieder entfernt, wenn er sich entfernt. Aenderungen der Spieler am Gelaende bleiben erhalten.
 //
 // EINRICHTUNG: Dieses Skript an ein beliebiges Objekt in der Szene haengen (z. B. das der VoxelWorld).
-public class VillageSystem : MonoBehaviour
+public partial class VillageSystem : MonoBehaviour
 {
     public const int PartStreet = -1;
     public const int PartSign = -2;
@@ -317,6 +325,27 @@ public class VillageSystem : MonoBehaviour
     {
         "Coal", "IronOre", "IronIngots", "Wood", "Charcoal", "Food", "Tools"
     };
+
+    [Header("Wachstum der Doerfer (siehe VillageGrowth)")]
+    [Tooltip("Wie schnell Doerfer Fortschritt sammeln (1 = Standard).")]
+    [Min(0f)] public float growthSpeed = 1f;
+    [Tooltip("Fortschritt (in Minuten bei voller Zufriedenheit), den ein Dorf von Stufe 1, 2, 3, 4 zur naechsten braucht.")]
+    public float[] levelProgressNeeded = { 15f, 30f, 50f, 80f };
+    [Tooltip("Wie schnell die Abwanderung bei Unzufriedenheit waechst (1 = Standard).")]
+    [Min(0f)] public float declineSpeed = 1f;
+    [Tooltip("So viel Abwanderung (Minuten bei voller Unzufriedenheit) bis das Dorf eine Stufe absteigt.")]
+    [Min(1f)] public float declineNeeded = 45f;
+    [Tooltip("Hoechstens so viele Minuten werden beim Nachrechnen eines weit entfernten Dorfes auf einmal gerechnet.")]
+    [Min(1f)] public float growthMaxCatchUpMinutes = 10f;
+
+    // Fortschritt, den ein Dorf der Stufe "level" zum Aufstieg braucht.
+    public float LevelProgressNeeded(int level)
+    {
+        if (levelProgressNeeded == null || levelProgressNeeded.Length == 0)
+            return 30f;
+
+        return levelProgressNeeded[Mathf.Clamp(level - 1, 0, levelProgressNeeded.Length - 1)];
+    }
 
     [Header("Wirtschaft")]
     [Tooltip("So viel passt von jeder Ware ins Lager eines Dorfes.")]
@@ -2555,6 +2584,13 @@ public class VillageSystem : MonoBehaviour
         }
     }
 
+    // Aktuelle Dorfstufe, ohne das Lager nachzurechnen (0 = noch kein Zustand).
+    public int LevelOf(VillagePlan plan)
+    {
+        VillageState st;
+        return states.TryGetValue(plan.id, out st) ? st.level : 0;
+    }
+
     // Zustand eines Dorfes (wird beim ersten Zugriff angelegt und auf den neuesten Stand gerechnet).
     public VillageState GetState(VillagePlan plan)
     {
@@ -2579,6 +2615,7 @@ public class VillageSystem : MonoBehaviour
                 state.stock[good] = stockCapacity * (0.1f + 0.3f * (float)r.NextDouble());
             }
 
+            state.level = VillageGrowth.InitialLevel(plan);
             states[plan.id] = state;
             return state;
         }
@@ -2620,6 +2657,9 @@ public class VillageSystem : MonoBehaviour
             state.stock.TryGetValue(good, out v);
             state.stock[good] = Mathf.Max(0f, v - consumptionPerMinute * (float)dt / 60f);
         }
+
+        // Entwicklung: Zufriedenheit, Aufstieg, Abwanderung.
+        VillageGrowth.Tick(this, plan, state, (float)dt);
 
         // Wartende Fahrgaeste am Bahnhof: mehr in groesseren Doerfern.
         if (plan.hasStop)
@@ -3030,6 +3070,7 @@ public class VillageSystem : MonoBehaviour
     public static void SaveEconomy(StateBag bag)
     {
         PlayerWallet.Save(bag);
+        PlotSystem.Save(bag);
         VillagePowerSystem.Save(bag);
         WorkerManager.Save(bag);
 
@@ -3041,6 +3082,7 @@ public class VillageSystem : MonoBehaviour
     public static void LoadEconomy(StateBag bag)
     {
         PlayerWallet.Load(bag);
+        PlotSystem.Load(bag);
         VillagePowerSystem.Load(bag);
         WorkerManager.Load(bag);
 
@@ -3065,6 +3107,14 @@ public class VillageSystem : MonoBehaviour
 
             bag.SetFloat("r." + id, st.reputation);
             bag.SetFloat("t." + id, (float)st.lastSim);
+            bag.SetInt("lv." + id, st.level);
+            bag.SetInt("pb." + id, st.pendingBuilds);
+            bag.SetInt("pd." + id, st.pendingDemolish);
+            bag.SetInt("gc." + id, st.grownCount);
+            bag.SetString("gn." + id, st.grownData ?? "");
+            bag.SetFloat("sa." + id, st.satisfaction);
+            bag.SetFloat("pg." + id, st.progress);
+            bag.SetFloat("dc." + id, st.decline);
 
             List<string> goodNames = new List<string>();
 
@@ -3083,6 +3133,7 @@ public class VillageSystem : MonoBehaviour
     void ReadEconomy(StateBag bag)
     {
         states.Clear();
+        ResetGrownParts();
 
         if (bag == null)
         {
@@ -3108,6 +3159,14 @@ public class VillageSystem : MonoBehaviour
             st.id = parsed;
             st.reputation = bag.GetFloat("r." + id, 0f);
             st.lastSim = bag.GetFloat("t." + id, (float)simSeconds);
+            st.level = bag.GetInt("lv." + id, 0);
+            st.pendingBuilds = bag.GetInt("pb." + id, 0);
+            st.pendingDemolish = bag.GetInt("pd." + id, 0);
+            st.grownCount = bag.GetInt("gc." + id, 0);
+            st.grownData = bag.GetString("gn." + id, "");
+            st.satisfaction = bag.GetFloat("sa." + id, 55f);
+            st.progress = bag.GetFloat("pg." + id, 0f);
+            st.decline = bag.GetFloat("dc." + id, 0f);
 
             string goodList = bag.GetString("g." + id, "");
 
@@ -3289,6 +3348,8 @@ public class VillageSystem : MonoBehaviour
 
     void UpdateVillage(VillagePlan plan, Vector3 playerPos)
     {
+        ApplyGrown(plan);
+
         GameObject[] spawned;
 
         if (!spawnedParts.TryGetValue(plan.id, out spawned))
@@ -3311,6 +3372,32 @@ public class VillageSystem : MonoBehaviour
             d.y = 0f;
             float dist = d.magnitude;
 
+            // Abgerissen: Darstellung entfernen.
+            if (part.removed)
+            {
+                if (spawned[i] != null)
+                {
+                    Destroy(spawned[i]);
+                    spawned[i] = null;
+                }
+
+                continue;
+            }
+
+            // Gewachsene Haeuser: Baustelle -> fertig, wenn die Bauzeit um ist.
+            if (part.grown)
+            {
+                if (!part.built && simSeconds >= part.buildEnd)
+                    part.built = true;
+
+                // Falsche Darstellung (Haus <-> Baustelle) abreissen; sie wird gleich neu gebaut.
+                if (spawned[i] != null && (spawned[i].GetComponent<LotMarker>() != null) == part.built)
+                {
+                    Destroy(spawned[i]);
+                    spawned[i] = null;
+                }
+            }
+
             if (spawned[i] == null)
             {
                 // Erst bauen, wenn der Boden darunter fertig ist.
@@ -3329,6 +3416,8 @@ public class VillageSystem : MonoBehaviour
                 spawned[i] = null;
             }
         }
+
+        ProcessGrowth(plan);
     }
 
     void DespawnAll(VillagePlan plan)
@@ -3427,21 +3516,76 @@ public class VillageSystem : MonoBehaviour
             go = new GameObject("RailBed");
         else if (part.type == PartMine)
             go = BuildMine(plan, part);
+        else if (part.grown && !part.built)
+            go = BuildLot(part);
         else
             go = BuildBuilding(part);
 
+        bool isLot = go.GetComponent<LotMarker>() != null;
+
         go.transform.SetParent(root.transform, true);
         go.transform.position = pos;
-        go.transform.rotation = Quaternion.Euler(0f, part.yaw + (part.type >= 0 ? prefabYawOffset : 0f), 0f);
+        go.transform.rotation = Quaternion.Euler(0f, part.yaw + (part.type >= 0 && !isLot ? prefabYawOffset : 0f), 0f);
 
         // Haelt den Boden unter dem Objekt geladen, solange es steht.
         VoxelWorld.AddAnchor(go.transform, 1);
 
         // Stromanschluss (Anschlusskasten + Auftraege), nur an passenden Gebaeuden.
-        if (part.type >= 0)
+        if (part.type >= 0 && !isLot)
             HouseConnection.Attach(go, plan, part);
 
         return go;
+    }
+
+    // Baustelle: Pfloecke mit Schnur, Fundament und ein Rohbau, der waehrend der Bauzeit nach oben waechst (siehe LotMarker).
+    GameObject BuildLot(VillagePart part)
+    {
+        GameObject root = new GameObject("Baustelle");
+        LotMarker marker = root.AddComponent<LotMarker>();
+
+        float hx = part.size.x * 0.5f - 0.4f;
+        float hz = part.size.y * 0.5f - 0.4f;
+        Color wood = new Color(0.45f, 0.32f, 0.2f);
+        Color rope = new Color(0.85f, 0.8f, 0.65f);
+
+        for (int sx = -1; sx <= 1; sx += 2)
+        {
+            for (int sz = -1; sz <= 1; sz += 2)
+                LotPart(root, "Pfahl", new Vector3(sx * hx, 0.55f, sz * hz), new Vector3(0.12f, 1.1f, 0.12f), wood);
+        }
+
+        LotPart(root, "Schnur", new Vector3(0f, 0.9f, hz), new Vector3(hx * 2f, 0.03f, 0.03f), rope);
+        LotPart(root, "Schnur", new Vector3(0f, 0.9f, -hz), new Vector3(hx * 2f, 0.03f, 0.03f), rope);
+        LotPart(root, "Schnur", new Vector3(hx, 0.9f, 0f), new Vector3(0.03f, 0.03f, hz * 2f), rope);
+        LotPart(root, "Schnur", new Vector3(-hx, 0.9f, 0f), new Vector3(0.03f, 0.03f, hz * 2f), rope);
+        LotPart(root, "Schild", new Vector3(0f, 1.3f, hz), new Vector3(0.7f, 0.4f, 0.05f), new Color(0.85f, 0.85f, 0.8f));
+
+        // Baumaterial (Bretterstapel) neben dem Rohbau.
+        LotPart(root, "Bretter", new Vector3(hx - 0.8f, 0.2f, -hz + 0.8f), new Vector3(1.4f, 0.4f, 0.6f), new Color(0.6f, 0.45f, 0.28f));
+
+        // Fundament und Rohbau (waechst mit dem Baufortschritt).
+        LotPart(root, "Fundament", new Vector3(0f, 0.08f, 0f), new Vector3(part.size.x * 0.85f, 0.16f, part.size.y * 0.85f), new Color(0.5f, 0.5f, 0.5f));
+
+        float fullHeight = part.type >= 0 && part.type < buildingTypes.Count ? Mathf.Max(2f, buildingTypes[part.type].fallbackHeight) : 4f;
+        GameObject shell = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        shell.name = "Rohbau";
+        Destroy(shell.GetComponent<Collider>());
+        shell.transform.SetParent(root.transform, false);
+        SetColor(shell, new Color(0.72f, 0.66f, 0.55f));
+
+        marker.Setup(this, part, shell.transform, fullHeight);
+        return root;
+    }
+
+    void LotPart(GameObject parent, string partName, Vector3 pos, Vector3 scale, Color color)
+    {
+        GameObject g = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        g.name = partName;
+        Destroy(g.GetComponent<Collider>());
+        g.transform.SetParent(parent.transform, false);
+        g.transform.localPosition = pos;
+        g.transform.localScale = scale;
+        SetColor(g, color);
     }
 
     // Verladestation: eigenes Prefab oder Platzhalter (baut MineStation selbst). Das Skript MineStation wird bei Bedarf ergaenzt.
@@ -3727,7 +3871,7 @@ public class VillageSystem : MonoBehaviour
     GameObject BuildStreet(VillagePart part)
     {
         // Mit aufgemalten Strassen (siehe "Boden") gibt es keine Platten mehr; das Teil bleibt als leeres Objekt (fuer den Plan).
-        if (paintGround && !streetPlates)
+        if (paintGround && !streetPlates && !part.grown)
             return new GameObject("StreetPart");
 
         // Flache Platte knapp ueber dem Boden (begehbar).

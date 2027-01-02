@@ -75,6 +75,9 @@ public class CoalInlet : MonoBehaviour
             woodCount = 0;
         }
 
+        // Was wurde geworfen? (Heizwert und Asche unterscheiden sich; das Stueck erscheint im Feuerraum.)
+        boiler.NoteThrown(kind);
+
         // Der Kessel nimmt die Einheit ueber ein Kommando auf (im Mehrspieler sehen alle Spieler dasselbe).
         NetSync.AddCoal(boiler);
     }

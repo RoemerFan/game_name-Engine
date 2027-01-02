@@ -445,7 +445,37 @@ public class BuildingSystem : MonoBehaviour
              menuController.buildPanel.activeSelf);
     }
 
+    // Vorschau berechnen und danach die Grundstuecke pruefen (siehe PlotSystem).
     void UpdatePreview()
+    {
+        UpdatePreviewCore();
+
+        if (preview == null)
+        {
+            PlotSystem.SetCurrent(null);
+            return;
+        }
+
+        Quaternion rot = preview.transform.rotation;
+        Vector3 center = preview.transform.position + rot * localBoundsCenter;
+        bool powerInfra = currentPrefab != null &&
+            (currentPrefab.GetComponentInChildren<InlineDevice>(true) != null ||
+             currentPrefab.GetComponentInChildren<PowerPole>(true) != null ||
+             currentPrefab.GetComponentInChildren<PowerTransformer>(true) != null ||
+             currentPrefab.GetComponentInChildren<PowerJunction>(true) != null ||
+             currentPrefab.GetComponentInChildren<PowerFuse>(true) != null);
+
+        PlotCheck check = PlotSystem.Check(center, rot, localBoundsExtents, powerInfra);
+        PlotSystem.SetCurrent(check);
+
+        if (check.blocked)
+        {
+            canPlace = false;
+            SetPreviewColor(invalidColor);
+        }
+    }
+
+    void UpdatePreviewCore()
     {
         previewOnTerrain = false;
         previewWallOnSlab = false;

@@ -78,7 +78,11 @@ public enum GameAction
     Tutorial,           // Tutorial oeffnen (neu hinten angehaengt, damit gespeicherte Belegungen gueltig bleiben)
     MonitorEdit,        // Netzanzeige (F3) mit der Maus bedienen
     OffHand,            // Gegenstand in die andere Hand nehmen / zurueck (z. B. Taschenlampe)
-    OffHandUse          // Gegenstand in der anderen Hand benutzen (Taschenlampe an/aus)
+    OffHandUse,         // Gegenstand in der anderen Hand benutzen (Taschenlampe an/aus)
+    Villages,           // Dorf-Fenster (Zufriedenheit, Stufe, Ziele)
+    BuyPlot,            // Grundstueck kaufen (Baumodus oder Grundbuch-Modus)
+    SellPlot,           // Grundstueck verkaufen (Grundbuch-Modus)
+    PlotMode            // Grundbuch-Modus: Land kaufen/verkaufen ohne zu bauen
 }
 
 // Knoepfe des Controllers (fuer die Belegung in den Einstellungen).
@@ -205,6 +209,10 @@ public static class GameInput
             case GameAction.MonitorEdit: return KeyCode.F4;
             case GameAction.OffHand: return KeyCode.Z;
             case GameAction.OffHandUse: return KeyCode.V;
+            case GameAction.Villages: return KeyCode.F7;
+            case GameAction.BuyPlot: return KeyCode.Return;
+            case GameAction.SellPlot: return KeyCode.Delete;
+            case GameAction.PlotMode: return KeyCode.F6;
             case GameAction.PipeMode: return KeyCode.L;
             case GameAction.Remove: return KeyCode.X;
             case GameAction.TrackTool: return KeyCode.K;

@@ -135,6 +135,9 @@ public class VillageResidents : MonoBehaviour
 
         foreach (VillagePart p in plan.parts)
         {
+            if (!p.built || p.removed)
+                continue;
+
             if (p.typeName == "House" || p.typeName == "BigHouse")
                 houses.Add(p);
             else if (IsJobType(p.typeName))

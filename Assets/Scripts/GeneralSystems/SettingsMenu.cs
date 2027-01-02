@@ -540,6 +540,10 @@ public class SettingsMenu : MonoBehaviour
         AddBind(l, "keys.f.monitoredit", GameAction.MonitorEdit, 0);
         AddBind(l, "keys.f.offhand", GameAction.OffHand, 0);
         AddBind(l, "keys.f.offhanduse", GameAction.OffHandUse, 0);
+        AddBind(l, "keys.f.villages", GameAction.Villages, 0);
+        AddBind(l, "keys.f.plotmode", GameAction.PlotMode, 0);
+        AddBind(l, "keys.f.buyplot", GameAction.BuyPlot, 0);
+        AddBind(l, "keys.f.sellplot", GameAction.SellPlot, 0);
         AddBind(l, "keys.f.quicksave", GameAction.QuickSave, 0);
         AddBind(l, "keys.f.quickload", GameAction.QuickLoad, 0);
         AddBind(l, "keys.f.timeskip", GameAction.TimeSkip, 0);
